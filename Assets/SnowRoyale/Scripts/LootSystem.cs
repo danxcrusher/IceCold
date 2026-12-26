@@ -8,8 +8,10 @@ namespace SnowRoyale
     {
         sealed class Pickup
         {
+            public int id;
             public Transform view;
             public MeshFilter filter;
+            public MeshRenderer look;
             public WeaponData weapon;
             public Vector3 position;
         }
@@ -22,8 +24,37 @@ namespace SnowRoyale
         readonly List<Pickup> active = new List<Pickup>(96);
         readonly Stack<Pickup> spare = new Stack<Pickup>(32);
 
-        public void Drop(WeaponData weapon, Vector3 position)
+        /// <summary>Every gun on the ground has a number that is the same for all players.</summary>
+        public int NextId { get; private set; }
+
+        public void Clear()
         {
+            for (int i = 0; i < active.Count; i++)
+            {
+                active[i].view.gameObject.SetActive(false);
+                spare.Push(active[i]);
+            }
+            active.Clear();
+            NextId = 0;
+        }
+
+        public bool Contains(int id) => IndexOf(id) >= 0;
+
+        /// <returns>The gun that was removed, or null if it was already gone.</returns>
+        public WeaponData Remove(int id)
+        {
+            int i = IndexOf(id);
+            if (i < 0) return null;
+            WeaponData weapon = active[i].weapon;
+            RemoveAt(i);
+            return weapon;
+        }
+
+        public void Drop(WeaponData weapon, Vector3 position) => Drop(weapon, position, NextId);
+
+        public void Drop(WeaponData weapon, Vector3 position, int id)
+        {
+            NextId = Mathf.Max(NextId, id + 1);
             Pickup p;
             if (spare.Count > 0)
             {
@@ -33,12 +64,19 @@ namespace SnowRoyale
             {
                 GameObject view = Instantiate(pickupPrefab, transform);
                 p = new Pickup { view = view.transform, filter = view.GetComponentInChildren<MeshFilter>() };
+                p.look = p.filter.GetComponent<MeshRenderer>();
             }
-            position.y = 0f;
+            position = GroundMap.OnGround(position);
+            p.id = id;
             p.weapon = weapon;
             p.position = position;
             p.filter.sharedMesh = weapon.mesh;
-            p.view.position = position;
+            if (weapon.material != null) p.look.sharedMaterial = weapon.material;
+            // Guns are measured from the grip, so put the middle over the spot or long ones would swing around it.
+            Transform gun = p.filter.transform;
+            Vector3 middle = gun.localRotation * Vector3.Scale(weapon.mesh.bounds.center, gun.localScale);
+            gun.localPosition = new Vector3(-middle.x, gun.localPosition.y, -middle.z);
+            p.view.SetPositionAndRotation(position, Quaternion.FromToRotation(Vector3.up, GroundMap.Normal(position)));
             p.view.gameObject.SetActive(true);
             active.Add(p);
         }
@@ -50,20 +88,25 @@ namespace SnowRoyale
             return i < 0 ? null : active[i].weapon;
         }
 
-        /// <summary>Takes the gun underfoot and leaves the old one behind, unless it was the starting pistol.</summary>
+        /// <summary>
+        /// Takes the gun underfoot and leaves the old one behind, unless it was the starting pistol.
+        /// Online this only asks the referee, so the gun arrives a moment later.
+        /// </summary>
         public bool TryTake(Combatant who)
         {
             int i = Nearest(who.Position, PickupRadius);
             if (i < 0) return false;
 
-            Pickup p = active[i];
             WeaponData old = who.Weapon;
-            who.Equip(p.weapon);
+            if (who.IsOnline)
+            {
+                if (NetMatch.Current == null || !who.MayAskForLoot()) return false;
+                NetMatch.Current.AskForLootRpc(active[i].id, who.NetworkId, (byte)old.weaponClass);
+                return true;
+            }
 
-            p.view.gameObject.SetActive(false);
-            active[i] = active[active.Count - 1];
-            active.RemoveAt(active.Count - 1);
-            spare.Push(p);
+            who.Equip(active[i].weapon);
+            RemoveAt(i);
 
             if (old.weaponClass != WeaponClass.Pistol) Drop(old, who.Position);
             return true;
@@ -83,6 +126,22 @@ namespace SnowRoyale
                 if ((active[i].position - focus).sqrMagnitude < SpinRadius * SpinRadius)
                     active[i].view.Rotate(0f, 90f * dt, 0f);
             }
+        }
+
+        void RemoveAt(int i)
+        {
+            Pickup p = active[i];
+            p.view.gameObject.SetActive(false);
+            active[i] = active[active.Count - 1];
+            active.RemoveAt(active.Count - 1);
+            spare.Push(p);
+        }
+
+        int IndexOf(int id)
+        {
+            for (int i = 0; i < active.Count; i++)
+                if (active[i].id == id) return i;
+            return -1;
         }
 
         int Nearest(Vector3 from, float radius)

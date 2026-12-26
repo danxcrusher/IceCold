@@ -2,7 +2,13 @@ using UnityEngine;
 
 namespace SnowRoyale
 {
-    public enum WeaponClass { Pistol, AssaultRifle, Sniper, Shotgun }
+    public enum WeaponClass
+    {
+        // Weapon files and online messages remember these numbers, so never change one or use it again.
+        // 1 and 3 belonged to guns that were taken out.
+        Pistol = 0, Sniper = 2, LightSniper = 4, MachinePistol = 5, RoyalSniper = 6, QuickPistol = 7,
+        GrenadeLauncher = 8, BigLauncher = 9
+    }
 
     /// <summary>Balance numbers for one gun. Edit the assets in Assets/SnowRoyale/Weapons to tune them.</summary>
     [CreateAssetMenu(menuName = "SnowRoyale/Weapon", fileName = "Weapon")]
@@ -11,6 +17,22 @@ namespace SnowRoyale
         public string displayName = "Pistol";
         public WeaponClass weaponClass = WeaponClass.Pistol;
         public Mesh mesh;
+        public Material material;
+
+        [Tooltip("Carried in one hand, and held with two only to shoot.")]
+        public bool pistol;
+        [Header("How it is held (metres from the grip, forward is +Z)")]
+        [Tooltip("On: the end rests in the shoulder and each hand has its own place. Off: both hands together in front, like a pistol.")]
+        public bool shouldered;
+        [Tooltip("The end that rests in the shoulder.")]
+        public Vector3 stock;
+        [Tooltip("Where the left hand holds the gun from below.")]
+        public Vector3 support;
+
+        [Tooltip("The front has a handle, so the left hand wraps around it instead of lying under the gun.")]
+        public bool frontHandle;
+        [Tooltip("Degrees the barrel points up while shooting. Launchers throw in a curve.")]
+        [Range(0f, 45f)] public float aimUp;
 
         [Header("Damage")]
         [Min(0f)] public float damage = 14f;
@@ -24,10 +46,18 @@ namespace SnowRoyale
         [Min(0.1f)] public float reloadTime = 1.2f;
 
         [Header("Bullet")]
-        [Min(1f)] public float range = 16f;
+        [Tooltip("How many metres bullets fly past the edge of the screen. Grenades land on the screen.")]
+        [Min(0f)] public float flyPastScreen = 10f;
         [Min(1f)] public float bulletSpeed = 38f;
+        [Tooltip("Above zero it shoots grenades, and this is how far the explosion reaches in metres.")]
+        [Min(0f)] public float blastRadius;
 
+        [Header("Camera")]
+        [Tooltip("How much of the map you see with this gun: the metres that fit across the shorter side of the screen. Bigger sees further. Pistols use 16, rifles and grenade launchers 18, snipers 18.6.")]
+        [Range(12f, 50f)] public float viewSize = 18f;
         [Tooltip("How far the camera slides toward the aim direction.")]
         [Min(0f)] public float cameraLead = 2.5f;
+
+        public bool Explodes => blastRadius > 0f;
     }
 }

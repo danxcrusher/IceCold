@@ -20,6 +20,8 @@ namespace SnowRoyale
         [SerializeField] Text swapText;
         [SerializeField] GameObject startPanel;
         [SerializeField] Button startButton;
+        [SerializeField] Button onlineButton;
+        [SerializeField] Text onlineStatus;
         [SerializeField] GameObject endPanel;
         [SerializeField] Text endTitle;
         [SerializeField] Text endDetail;
@@ -33,6 +35,7 @@ namespace SnowRoyale
         int shownKills = -1;
         int shownAmmo = -1;
         int shownStorm = -1;
+        string shownStatus;
         float feedUntil;
 
         public void Init(MatchManager owner)
@@ -40,6 +43,7 @@ namespace SnowRoyale
             match = owner;
             match.StateChanged += OnStateChanged;
             startButton.onClick.AddListener(match.StartMatch);
+            onlineButton.onClick.AddListener(match.PlayOnline);
             againButton.onClick.AddListener(match.Restart);
             swapButton.onClick.AddListener(match.SwapWeapon);
             swapButton.gameObject.SetActive(false);
@@ -56,11 +60,18 @@ namespace SnowRoyale
         void OnStateChanged(MatchState state)
         {
             startPanel.SetActive(state == MatchState.Ready);
-            bool over = state == MatchState.Won || state == MatchState.Lost;
+            if (state == MatchState.Countdown || state == MatchState.Running) feedText.text = string.Empty;
+            bool over = state == MatchState.Won || state == MatchState.Lost || state == MatchState.Disconnected;
             endPanel.SetActive(over);
             if (!over) return;
+            if (state == MatchState.Disconnected)
+            {
+                endTitle.text = "CONNECTION LOST";
+                endDetail.text = "Check your internet and try again";
+                return;
+            }
             endTitle.text = state == MatchState.Won ? "LAST ONE STANDING!" : "YOU'RE OUT";
-            endDetail.text = $"Placed #{match.Placement} of {match.Fighters.Count}   |   {match.Player.Kills} eliminations";
+            endDetail.text = $"Placed #{match.Placement} of {match.TotalCount}   |   {match.Player.Kills} eliminations";
         }
 
         public void ShowElimination(Combatant victim, Combatant attacker)
@@ -71,10 +82,35 @@ namespace SnowRoyale
             feedUntil = Time.time + FeedSeconds;
         }
 
+        public void ShowLeft(Combatant who)
+        {
+            feedText.text = $"{who.DisplayName} left the match";
+            feedUntil = Time.time + FeedSeconds;
+        }
+
+        void TickMenu()
+        {
+            if (match.State != MatchState.Ready) return;
+            bool idle = !match.IsJoining;
+            if (startButton.gameObject.activeSelf != idle) startButton.gameObject.SetActive(idle);
+            if (onlineButton.gameObject.activeSelf != idle)
+            {
+                onlineButton.gameObject.SetActive(idle);
+                // While waiting, the message moves up to where the buttons were.
+                onlineStatus.rectTransform.anchoredPosition = new Vector2(0f, idle ? -270f : -70f);
+            }
+            string status = match.OnlineStatus;
+            if (shownStatus == status) return;
+            shownStatus = status;
+            onlineStatus.text = status;
+        }
+
         public void Tick()
         {
             ApplySafeArea();
+            TickMenu();
             Combatant player = match.Player;
+            if (player == null) return;
 
             if (shownAlive != match.AliveCount)
             {
@@ -113,6 +149,13 @@ namespace SnowRoyale
         void TickStorm(Combatant player)
         {
             Storm storm = match.Storm;
+            if (match.State == MatchState.Countdown)
+            {
+                shownStorm = -1;
+                stormText.color = Color.white;
+                stormText.text = $"Get ready! {match.SecondsToStart}";
+                return;
+            }
             bool outside = player.IsAlive && storm.IsOutside(player.Position);
             int seconds = Mathf.CeilToInt(storm.SecondsToChange);
             int key = seconds * 4 + (storm.IsShrinking ? 1 : 0) + (outside ? 2 : 0);

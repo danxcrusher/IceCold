@@ -12,15 +12,24 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c49d1670cf102234dbc397a480d19343, type: 3}
   m_Name: Sniper
   m_EditorClassIdentifier: Assembly-CSharp::SnowRoyale.WeaponData
-  displayName: Sniper
+  displayName: Heavy Sniper
   weaponClass: 2
-  mesh: {fileID: 4300000, guid: 79964dcd46559ef4fb07a62a8bdc81a1, type: 2}
-  damage: 70
+  mesh: {fileID: 4300000, guid: cbf5ba7335814dc4f8013181bf76410a, type: 2}
+  material: {fileID: 2100000, guid: 9c91c8b1b6859e9439451c226a0117e1, type: 2}
+  pistol: 0
+  shouldered: 1
+  stock: {x: 0, y: 0.120000005, z: -0.304}
+  support: {x: 0, y: 0.08, z: 0.48}
+  frontHandle: 0
+  aimUp: 0
+  damage: 80
   pellets: 1
   spread: 0.3
-  fireInterval: 1.3
+  fireInterval: 1.5
   magazine: 5
-  reloadTime: 2.4
-  range: 34
-  bulletSpeed: 75
-  cameraLead: 8
+  reloadTime: 2.6
+  flyPastScreen: 10
+  bulletSpeed: 80
+  blastRadius: 0
+  viewSize: 18.6
+  cameraLead: 6.2

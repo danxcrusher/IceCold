@@ -3,7 +3,10 @@ using UnityEngine;
 
 namespace SnowRoyale
 {
-    /// <summary>The blizzard that closes in on the map.</summary>
+    /// <summary>
+    /// The blizzard that closes in on the map. Its path comes from one number, the seed, so every player
+    /// in an online match sees the same storm.
+    /// </summary>
     public sealed class Storm : MonoBehaviour
     {
         [Serializable]
@@ -27,10 +30,16 @@ namespace SnowRoyale
             new Phase { wait = 15f, shrink = 15f, radius = 0f, damagePerSecond = 20f },
         };
 
-        const int RingPoints = 64;
+        const int RingPoints = 256;
+        const int WallSides = 96;
+        const float WallTop = 6f;
+        const float WallRoot = 5f;
 
         readonly Vector3[] ring = new Vector3[RingPoints];
+        readonly Vector3[] wallPoints = new Vector3[WallSides * 2];
+        Mesh wallMesh;
         MatchManager match;
+        System.Random dice;
         Vector3 fromCenter;
         float fromRadius;
         float phaseTime;
@@ -54,14 +63,18 @@ namespace SnowRoyale
             }
         }
 
-        public void Init(MatchManager owner)
+        public void Init(MatchManager owner, int seed)
         {
             match = owner;
+            dice = new System.Random(seed);
+            phase = 0;
+            phaseTime = damageTimer = 0f;
             Center = fromCenter = Vector3.zero;
             Radius = fromRadius = startRadius;
             nextRing.positionCount = RingPoints;
             nextRing.loop = true;
             PickNext();
+            if (wallMesh == null) MakeWall();
             RefreshWall();
         }
 
@@ -69,9 +82,9 @@ namespace SnowRoyale
 
         public void Tick(float dt)
         {
-            if (!IsFinished)
+            // A slow frame can cross into the next phase, so carry the extra time over.
+            for (phaseTime += dt; !IsFinished;)
             {
-                phaseTime += dt;
                 Phase p = phases[phase];
                 if (phaseTime >= p.wait)
                 {
@@ -79,26 +92,27 @@ namespace SnowRoyale
                     Center = Vector3.Lerp(fromCenter, NextCenter, t);
                     Radius = Mathf.Lerp(fromRadius, NextRadius, t);
                     RefreshWall();
-                    if (t >= 1f) Advance();
+                    if (t >= 1f) { Advance(phaseTime - p.wait - p.shrink); continue; }
                 }
+                break;
             }
 
             damageTimer += dt;
             if (damageTimer < 1f) return;
-            damageTimer -= 1f;
+            damageTimer %= 1f;
             float damage = phases[Mathf.Min(phase, phases.Length - 1)].damagePerSecond;
             var fighters = match.Fighters;
             for (int i = 0; i < fighters.Count; i++)
             {
-                if (fighters[i].IsAlive && IsOutside(fighters[i].Position))
+                if (fighters[i].IsAlive && fighters[i].IsMine && IsOutside(fighters[i].Position))
                     fighters[i].TakeDamage(damage, null);
             }
         }
 
-        void Advance()
+        void Advance(float extraTime)
         {
             phase++;
-            phaseTime = 0f;
+            phaseTime = extraTime;
             fromCenter = Center;
             fromRadius = Radius;
             if (IsFinished) nextRing.enabled = false;
@@ -110,8 +124,9 @@ namespace SnowRoyale
             NextRadius = phases[phase].radius;
             // Stay inside the current circle, and keep the first circle on the map.
             float room = Mathf.Min(Radius - NextRadius, match.MapHalfSize - NextRadius);
-            Vector2 offset = UnityEngine.Random.insideUnitCircle * Mathf.Max(0f, room);
-            NextCenter = Center + new Vector3(offset.x, 0f, offset.y);
+            float reach = Mathf.Sqrt((float)dice.NextDouble()) * Mathf.Max(0f, room);
+            float angle = (float)dice.NextDouble() * Mathf.PI * 2f;
+            NextCenter = Center + new Vector3(Mathf.Cos(angle) * reach, 0f, Mathf.Sin(angle) * reach);
 
             bool visible = NextRadius > 0.5f;
             nextRing.enabled = visible;
@@ -119,16 +134,47 @@ namespace SnowRoyale
             for (int i = 0; i < RingPoints; i++)
             {
                 float a = i * Mathf.PI * 2f / RingPoints;
-                ring[i] = NextCenter + new Vector3(Mathf.Cos(a) * NextRadius, 0.06f, Mathf.Sin(a) * NextRadius);
+                ring[i] = GroundMap.OnGround(NextCenter + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * NextRadius, 0.25f);
             }
             nextRing.SetPositions(ring);
         }
 
         void RefreshWall()
         {
-            wall.position = Center;
             float r = Mathf.Max(0.01f, Radius);
-            wall.localScale = new Vector3(r, 1f, r);
+            for (int i = 0; i < WallSides; i++)
+            {
+                float a = i * Mathf.PI * 2f / WallSides;
+                Vector3 p = GroundMap.OnGround(Center + new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r));
+                wallPoints[i * 2] = p + Vector3.down * WallRoot;
+                wallPoints[i * 2 + 1] = p + Vector3.up * WallTop;
+            }
+            wallMesh.SetVertices(wallPoints);
+            wallMesh.RecalculateBounds();
+        }
+
+        /// <summary>The wall is bent to follow the hills, so its points are moved instead of stretching one shape.</summary>
+        void MakeWall()
+        {
+            wallMesh = new Mesh { name = "Storm Wall" };
+            wallMesh.MarkDynamic();
+            wallMesh.SetVertices(wallPoints);
+            var triangles = new int[WallSides * 6];
+            for (int i = 0; i < WallSides; i++)
+            {
+                int a = i * 2, b = (i + 1) % WallSides * 2, t = i * 6;
+                triangles[t] = a; triangles[t + 1] = a + 1; triangles[t + 2] = b + 1;
+                triangles[t + 3] = a; triangles[t + 4] = b + 1; triangles[t + 5] = b;
+            }
+            wallMesh.triangles = triangles;
+            wall.GetComponent<MeshFilter>().sharedMesh = wallMesh;
+            wall.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+            wall.localScale = Vector3.one;
+        }
+
+        void OnDestroy()
+        {
+            if (wallMesh != null) Destroy(wallMesh);
         }
 
         static float PlanarSqr(Vector3 a, Vector3 b)

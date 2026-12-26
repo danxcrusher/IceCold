@@ -12,15 +12,24 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c49d1670cf102234dbc397a480d19343, type: 3}
   m_Name: Pistol
   m_EditorClassIdentifier: Assembly-CSharp::SnowRoyale.WeaponData
-  displayName: Pistol
+  displayName: Revolver
   weaponClass: 0
-  mesh: {fileID: 4300000, guid: 52193485622a9124b8693ed65a76801a, type: 2}
-  damage: 14
+  mesh: {fileID: 4300000, guid: e576b3f328104f6478c626dbc37e2b8f, type: 2}
+  material: {fileID: 2100000, guid: 347b05d7b8171864497f9d505b0d703d, type: 2}
+  pistol: 1
+  shouldered: 0
+  stock: {x: 0, y: 0, z: 0}
+  support: {x: 0, y: 0, z: 0}
+  frontHandle: 0
+  aimUp: 0
+  damage: 20
   pellets: 1
-  spread: 3
-  fireInterval: 0.28
-  magazine: 12
-  reloadTime: 1.2
-  range: 16
-  bulletSpeed: 38
+  spread: 2.5
+  fireInterval: 0.42
+  magazine: 6
+  reloadTime: 1.4
+  flyPastScreen: 10
+  bulletSpeed: 40
+  blastRadius: 0
+  viewSize: 16
   cameraLead: 2.5

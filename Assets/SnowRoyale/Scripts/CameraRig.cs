@@ -2,25 +2,49 @@ using UnityEngine;
 
 namespace SnowRoyale
 {
-    /// <summary>Tilted top-down camera that follows the player and leans toward where they aim.</summary>
+    /// <summary>
+    /// Bird's-eye camera: high up, tilted down, following the player and leaning toward where they aim.
+    /// It moves closer or further by itself so phones and computers both see enough of the map.
+    /// </summary>
     [RequireComponent(typeof(Camera))]
     public sealed class CameraRig : MonoBehaviour
     {
-        [SerializeField] Vector3 offset = new Vector3(0f, 18f, -12f);
-        [SerializeField] float smoothTime = 0.12f;
+        [Tooltip("How much the camera looks down. 90 is straight down, smaller is flatter.")]
+        [SerializeField, Range(40f, 85f)] float tilt = 52f;
+        [Tooltip("How softly the view zooms when you pick up a gun that sees further or less far. Bigger is slower.")]
+        [SerializeField, Range(0f, 2f)] float zoomSmoothTime = 0.45f;
+        [Tooltip("A small lens angle gives the flat, map-like look.")]
+        [SerializeField, Range(15f, 60f)] float lensAngle = 30f;
+        [Tooltip("How softly the camera follows. Bigger is slower and softer.")]
+        [SerializeField, Range(0f, 0.6f)] float smoothTime = 0.15f;
+        [Tooltip("How softly the view slides toward where you aim. Bigger is slower and softer.")]
+        [SerializeField, Range(0f, 1f)] float aimSmoothTime = 0.4f;
 
         Vector3 focus;
         Vector3 focusVelocity;
+        Vector3 lead;
+        Vector3 leadVelocity;
+        Vector3 offset;
         float trauma;
+        // Each gun has its own view size, see WeaponData.
+        float viewSize = 24f;
+        float zoomVelocity;
 
         public Camera View { get; private set; }
 
-        void Awake() => View = GetComponent<Camera>();
-
-        public void Snap(Vector3 position)
+        void Awake()
         {
-            focus = position;
-            focusVelocity = Vector3.zero;
+            View = GetComponent<Camera>();
+            Frame();
+        }
+
+        public void Snap(Combatant target)
+        {
+            focus = target.Position;
+            viewSize = target.Weapon.viewSize;
+            zoomVelocity = 0f;
+            focusVelocity = lead = leadVelocity = Vector3.zero;
+            Frame();
             transform.position = focus + offset;
         }
 
@@ -28,15 +52,57 @@ namespace SnowRoyale
 
         public void Follow(Combatant target, float dt)
         {
-            Vector3 wanted = target.Position + target.AimInput * target.Weapon.cameraLead;
-            focus = Vector3.SmoothDamp(focus, wanted, ref focusVelocity, smoothTime, Mathf.Infinity, dt);
+            // The aim slide is softer than the follow, so spinning around does not whip the whole view.
+            Vector3 wantedLead = target.AimInput * target.Weapon.cameraLead;
+            lead = Vector3.SmoothDamp(lead, wantedLead, ref leadVelocity, aimSmoothTime, Mathf.Infinity, dt);
+            viewSize = Mathf.SmoothDamp(viewSize, target.Weapon.viewSize, ref zoomVelocity, zoomSmoothTime, Mathf.Infinity, dt);
+            focus = Vector3.SmoothDamp(focus, target.Position + lead, ref focusVelocity, smoothTime, Mathf.Infinity, dt);
             Place(dt);
+        }
+
+        /// <summary>
+        /// Metres from a fighter to the edge of the screen in one direction, while holding this gun and aiming that
+        /// way. It uses a normal wide screen for everyone, so bullets fly just as far on every phone and computer.
+        /// </summary>
+        public float EdgeDistance(WeaponData weapon, Vector3 direction)
+        {
+            const float screenShape = 16f / 9f;
+            float lens = lensAngle * 0.5f * Mathf.Deg2Rad, down = tilt * Mathf.Deg2Rad;
+            float away = weapon.viewSize * 0.5f / Mathf.Tan(lens);
+            float high = away * Mathf.Sin(down), back = away * Mathf.Cos(down);
+            float edge = float.MaxValue;
+            if (direction.z > 0.001f) edge = (high / Mathf.Tan(down - lens) - back) / direction.z;
+            else if (direction.z < -0.001f) edge = (back - high / Mathf.Tan(down + lens)) / -direction.z;
+            // The sides of the screen spread out with distance, like everything the camera sees.
+            float spread = Mathf.Tan(lens) * screenShape;
+            float closing = Mathf.Abs(direction.x) - direction.z * Mathf.Cos(down) * spread;
+            if (closing > 0.001f) edge = Mathf.Min(edge, away * spread / closing);
+            return edge + weapon.cameraLead;
         }
 
         public void Settle(float dt) => Place(dt);
 
+        /// <summary>Works out where the camera sits for this screen shape. Cheap enough to run every frame.</summary>
+        void Frame()
+        {
+            float halfLens = lensAngle * 0.5f * Mathf.Deg2Rad;
+            // On a tall screen the width is the short side, so back away until the width fits.
+            float shortSide = Mathf.Min(1f, View.aspect);
+            float distance = viewSize * 0.5f / (Mathf.Tan(halfLens) * shortSide);
+
+            Quaternion look = Quaternion.Euler(tilt, 0f, 0f);
+            offset = look * Vector3.back * distance;
+            transform.rotation = look;
+            View.fieldOfView = lensAngle;
+
+            // Only draw as far as the ground at the top of the screen, plus some for valleys and the storm wall.
+            float topAngle = tilt * Mathf.Deg2Rad - halfLens;
+            View.farClipPlane = offset.y / Mathf.Sin(topAngle) * Mathf.Cos(halfLens) + 60f;
+        }
+
         void Place(float dt)
         {
+            Frame();
             trauma = Mathf.Max(0f, trauma - dt * 2.5f);
             float shake = trauma * trauma * 0.6f;
             float t = Time.time * 28f;

@@ -87,6 +87,45 @@ namespace SnowRoyale.EditorTools
             return this;
         }
 
+        /// <summary>A flat ring on the ground, facing up.</summary>
+        public LowPolyMesh Ring(float radius, float width, int sides, int color)
+        {
+            for (int i = 0; i < sides; i++)
+            {
+                Vector3 a = Around(i, sides), b = Around(i + 1, sides);
+                Quad(b * radius, a * radius, a * (radius - width), b * (radius - width), color);
+            }
+            return this;
+        }
+
+        /// <summary>A ball with 20 flat sides.</summary>
+        public LowPolyMesh Ball(Vector3 center, float radius, int color)
+        {
+            Vector3 Point(int i)
+            {
+                if (i == 0) return center + Vector3.up * radius;
+                if (i == 11) return center + Vector3.down * radius;
+                bool high = i <= 5;
+                float turn = (high ? i : i + 0.5f) * Mathf.PI * 0.4f;
+                return center + new Vector3(Mathf.Cos(turn) * 0.894f, high ? 0.447f : -0.447f, Mathf.Sin(turn) * 0.894f) * radius;
+            }
+            void Side(int i, int j, int k)
+            {
+                Vector3 a = Point(i), b = Point(j), c = Point(k);
+                if (Vector3.Dot(Vector3.Cross(b - a, c - a), a + b + c - center * 3f) < 0f) (b, c) = (c, b);
+                Triangle(a, b, c, color);
+            }
+            for (int i = 0; i < 5; i++)
+            {
+                int up = 1 + i, upNext = 1 + (i + 1) % 5, low = 6 + i, lowNext = 6 + (i + 1) % 5;
+                Side(0, up, upNext);
+                Side(up, upNext, low);
+                Side(upNext, low, lowNext);
+                Side(11, low, lowNext);
+            }
+            return this;
+        }
+
         public void WriteTo(Mesh mesh)
         {
             mesh.Clear();

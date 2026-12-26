@@ -1,6 +1,10 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Unity.Netcode;
+using Unity.Netcode.Components;
+using Unity.Netcode.Transports.UTP;
+using Unity.Services.Multiplayer;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -45,7 +49,16 @@ namespace SnowRoyale.EditorTools
                     "This replaces the Arena scene, prefabs and placeholder art. Weapon numbers are kept.", "Rebuild", "Cancel"))
                 return;
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+            BuildAll();
+        }
+
+        /// <summary>The simple arena first, then the yetis, their guns and the big map on top.</summary>
+        public static void BuildAll()
+        {
             Build();
+            YetiBuilder.Build();
+            WeaponBuilder.Build();
+            MapBuilder.PlaceInScene();
         }
 
         public static void Build()
@@ -64,24 +77,28 @@ namespace SnowRoyale.EditorTools
             Material ground = Mat("Ground", "Universal Render Pipeline/Simple Lit", snow, Color.white);
             ground.SetTextureScale("_BaseMap", new Vector2(20f, 20f));
 
-            WeaponData pistol = Weapon("Pistol", WeaponClass.Pistol, 14f, 1, 3f, 0.28f, 12, 1.2f, 16f, 38f, 2.5f,
+            WeaponData pistol = Weapon("Revolver", WeaponClass.Pistol, 20f, 1, 2.5f, 0.42f, 6, 1.4f, 40f, 2.5f, 16f,
                 new LowPolyMesh().Box(new Vector3(0f, 0f, 0.2f), new Vector3(0.14f, 0.18f, 0.5f), Gun));
-            WeaponData rifle = Weapon("Assault Rifle", WeaponClass.AssaultRifle, 11f, 1, 5f, 0.11f, 30, 1.9f, 20f, 42f, 3f,
-                new LowPolyMesh().Box(new Vector3(0f, 0f, 0.35f), new Vector3(0.16f, 0.2f, 0.9f), Gun)
-                    .Box(new Vector3(0f, -0.2f, 0.3f), new Vector3(0.12f, 0.3f, 0.16f), Tracer));
-            WeaponData sniper = Weapon("Sniper", WeaponClass.Sniper, 70f, 1, 0.3f, 1.3f, 5, 2.4f, 34f, 75f, 8f,
+            WeaponData sniper = Weapon("Heavy Sniper", WeaponClass.Sniper, 80f, 1, 0.3f, 1.5f, 5, 2.6f, 80f, 6.2f, 18.6f,
                 new LowPolyMesh().Box(new Vector3(0f, 0f, 0.55f), new Vector3(0.12f, 0.14f, 1.4f), Pine)
                     .Box(new Vector3(0f, 0.16f, 0.35f), new Vector3(0.12f, 0.12f, 0.36f), Ice));
-            WeaponData shotgun = Weapon("Shotgun", WeaponClass.Shotgun, 9f, 7, 22f, 0.9f, 6, 2f, 10f, 36f, 2f,
-                new LowPolyMesh().Box(new Vector3(0f, 0f, 0.35f), new Vector3(0.24f, 0.18f, 0.8f), GunMetal)
-                    .Box(new Vector3(0f, -0.08f, 0.3f), new Vector3(0.2f, 0.14f, 0.3f), Red));
+            WeaponData lightSniper = Weapon("Quick Sniper", WeaponClass.LightSniper, 40f, 1, 0.8f, 0.8f, 8, 2f, 65f, 5f, 18.6f,
+                new LowPolyMesh().Box(new Vector3(0f, 0f, 0.5f), new Vector3(0.12f, 0.14f, 1.2f), Orange));
+            WeaponData royalSniper = Weapon("Royal Sniper", WeaponClass.RoyalSniper, 60f, 1, 0.5f, 1.1f, 10, 2.8f, 70f, 5.8f, 18.6f,
+                new LowPolyMesh().Box(new Vector3(0f, 0f, 0.5f), new Vector3(0.12f, 0.14f, 1.3f), Red));
+            WeaponData machinePistol = Weapon("Machine Pistol", WeaponClass.MachinePistol, 7f, 1, 8f, 0.07f, 40, 1.8f, 38f, 2.5f, 16f,
+                new LowPolyMesh().Box(new Vector3(0f, 0f, 0.2f), new Vector3(0.16f, 0.2f, 0.6f), GunMetal));
+            WeaponData quickPistol = Weapon("Quick Pistol", WeaponClass.QuickPistol, 16f, 1, 4f, 0.22f, 15, 1.5f, 42f, 3f, 16f,
+                new LowPolyMesh().Box(new Vector3(0f, 0f, 0.2f), new Vector3(0.14f, 0.18f, 0.5f), Red));
+
+            (WeaponData launcher, WeaponData bigLauncher) = Launchers();
 
             Mesh barBack = SaveMesh("BarBack", new LowPolyMesh().Quad(
                 new Vector3(-0.64f, -0.11f, 0f), new Vector3(-0.64f, 0.11f, 0f), new Vector3(0.64f, 0.11f, 0f), new Vector3(0.64f, -0.11f, 0f), BarBack));
-            Combatant player = FighterPrefab("Player", Orange, Green, barBack, pistol, lit, unlit, shadow);
-            Combatant bot = FighterPrefab("Bot", Purple, Red, barBack, pistol, lit, unlit, shadow);
+            GameObject player = FighterPrefab("Player", Orange, Green, barBack, pistol, lit, unlit, shadow);
+            GameObject bot = FighterPrefab("Bot", Purple, Red, barBack, pistol, lit, unlit, shadow);
             GameObject bullet = BulletPrefab(unlit);
-            GameObject pickup = PickupPrefab(rifle, lit, unlit);
+            GameObject pickup = PickupPrefab(machinePistol, lit, unlit);
 
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             Lighting();
@@ -99,17 +116,20 @@ namespace SnowRoyale.EditorTools
             var controls = systems.AddComponent<PlayerControls>();
             Hud hud = BuildHud(controls);
 
-            Set(match, "playerPrefab", player);
-            Set(match, "botPrefab", bot);
+            // Opening the new scene unloads prefab components fetched before it, so get them here.
+            Set(match, "playerPrefab", player.GetComponent<Combatant>());
+            Set(match, "botPrefab", bot.GetComponent<Combatant>());
             Set(match, "startingWeapon", pistol);
-            SetArray(match, "lootWeapons", rifle, shotgun, sniper, rifle, shotgun);
+            SetArray(match, "lootWeapons", quickPistol, sniper, machinePistol, launcher, lightSniper, quickPistol, royalSniper, machinePistol, bigLauncher);
             Set(match, "mapHalfSize", MapHalf);
             Set(match, "bullets", bullets);
+            AddGrenades(match);
             Set(match, "loot", loot);
             Set(match, "storm", storm);
             Set(match, "cameraRig", rig);
             Set(match, "controls", controls);
             Set(match, "hud", hud);
+            AddOnline(match);
 
             EditorSceneManager.SaveScene(scene, ScenePath);
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) }
@@ -289,20 +309,126 @@ namespace SnowRoyale.EditorTools
         {
             var go = new GameObject("Main Camera") { tag = "MainCamera" };
             var camera = go.AddComponent<Camera>();
-            camera.fieldOfView = 40f;
+            // CameraRig sets the lens, distance and tilt to suit the screen.
+            camera.fieldOfView = 30f;
             camera.nearClipPlane = 1f;
-            camera.farClipPlane = 70f;
             camera.clearFlags = CameraClearFlags.SolidColor;
             camera.backgroundColor = new Color(0.8f, 0.88f, 0.96f);
             camera.allowHDR = false;
-            go.transform.SetPositionAndRotation(new Vector3(0f, 18f, -12f), Quaternion.Euler(56f, 0f, 0f));
+            go.transform.SetPositionAndRotation(new Vector3(0f, 35.3f, -27.6f), Quaternion.Euler(52f, 0f, 0f));
             go.AddComponent<AudioListener>();
             return go.AddComponent<CameraRig>();
         }
 
+        // ---------- Online play ----------
+
+        /// <summary>Adds online play to an Arena that was built before it existed, keeping everything else.</summary>
+        public static void UpgradeOpenArena()
+        {
+            foreach (string name in new[] { "Player", "Bot" })
+            {
+                string path = $"{Prefabs}/{name}.prefab";
+                GameObject root = PrefabUtility.LoadPrefabContents(path);
+                MakeOnline(root, name == "Bot");
+                PrefabUtility.SaveAsPrefabAsset(root, path);
+                PrefabUtility.UnloadPrefabContents(root);
+            }
+
+            var match = Object.FindAnyObjectByType<MatchManager>();
+            var hud = Object.FindAnyObjectByType<Hud>();
+            Transform start = hud.transform.Find("Safe Area/Start Panel");
+            AddOnlineMenu(hud, start, start.Find("Start").GetComponent<Button>());
+            AddOnline(match);
+            EditorSceneManager.MarkSceneDirty(match.gameObject.scene);
+            EditorSceneManager.SaveScene(match.gameObject.scene);
+            AssetDatabase.SaveAssets();
+        }
+
+        /// <summary>Lets a fighter be shared between players. Playing alone ignores these parts.</summary>
+        static void MakeOnline(GameObject root, bool isBot)
+        {
+            var identity = root.GetComponent<NetworkObject>();
+            if (identity == null) identity = root.AddComponent<NetworkObject>();
+            // A bot moves to another player's game when the one running it leaves. A player's fighter leaves with them.
+            SetFlags(identity, "Ownership", isBot ? NetworkObject.OwnershipStatus.Distributable : NetworkObject.OwnershipStatus.None);
+            identity.DontDestroyWithOwner = isBot;
+
+            var mover = root.GetComponent<NetworkTransform>();
+            if (mover == null) mover = root.AddComponent<NetworkTransform>();
+            mover.AuthorityMode = NetworkTransform.AuthorityModes.Owner;
+            mover.SyncPositionY = false;
+            mover.SyncRotAngleX = mover.SyncRotAngleY = mover.SyncRotAngleZ = false;
+            mover.SyncScaleX = mover.SyncScaleY = mover.SyncScaleZ = false;
+            mover.PositionThreshold = 0.03f;
+            mover.UseHalfFloatPrecision = true;
+
+            var net = root.GetComponent<NetFighter>();
+            if (net == null) net = root.AddComponent<NetFighter>();
+            Edit(net, "isBot", p => p.boolValue = isBot);
+        }
+
+        static void AddOnline(MatchManager match)
+        {
+            var refereeObject = new GameObject("NetMatch", typeof(NetworkObject), typeof(NetMatch));
+            var identity = refereeObject.GetComponent<NetworkObject>();
+            SetFlags(identity, "Ownership", NetworkObject.OwnershipStatus.SessionOwner);
+            identity.DontDestroyWithOwner = true;
+            GameObject referee = SavePrefab(refereeObject);
+
+            // Unity keeps this transport's type private, so it has to be found by name.
+            System.Type transport = typeof(IMultiplayerService).Assembly.GetType("Unity.Services.DistributedAuthority.DistributedAuthorityTransport", true);
+            var netObject = new GameObject("Network", typeof(NetworkManager), transport);
+            var net = netObject.GetComponent<NetworkManager>();
+            net.NetworkConfig ??= new NetworkConfig();
+            net.NetworkConfig.NetworkTransport = netObject.GetComponent<UnityTransport>();
+            net.NetworkConfig.NetworkTopology = NetworkTopologyTypes.DistributedAuthority;
+            net.NetworkConfig.EnableSceneManagement = false;
+            net.NetworkConfig.TickRate = 20;
+            net.NetworkConfig.Prefabs.NetworkPrefabsLists.Clear();
+            net.NetworkConfig.Prefabs.NetworkPrefabsLists.Add(NetworkPrefabs(referee));
+            EditorUtility.SetDirty(net);
+
+            var online = match.gameObject.AddComponent<OnlineSession>();
+            Set(online, "matchPrefab", referee.GetComponent<NetMatch>());
+            Set(match, "online", online);
+        }
+
+        /// <summary>The list of everything that may appear online. All players need the same list.</summary>
+        static NetworkPrefabsList NetworkPrefabs(GameObject referee)
+        {
+            const string path = "Assets/DefaultNetworkPrefabs.asset";
+            var list = AssetDatabase.LoadAssetAtPath<NetworkPrefabsList>(path);
+            if (list == null)
+            {
+                list = ScriptableObject.CreateInstance<NetworkPrefabsList>();
+                AssetDatabase.CreateAsset(list, path);
+            }
+            foreach (GameObject prefab in new[] { AssetDatabase.LoadAssetAtPath<GameObject>($"{Prefabs}/Player.prefab"),
+                         AssetDatabase.LoadAssetAtPath<GameObject>($"{Prefabs}/Bot.prefab"), referee })
+                if (!list.Contains(prefab)) list.Add(new NetworkPrefab { Prefab = prefab });
+            EditorUtility.SetDirty(list);
+            return list;
+        }
+
+        static void AddOnlineMenu(Hud hud, Transform panel, Button alone)
+        {
+            Vector2 middle = new Vector2(0.5f, 0.5f);
+            Button online = MakeButton("Online", panel, middle, new Vector2(0f, -50f), new Vector2(460f, 100f), "PLAY ONLINE", out _);
+            var aloneRect = (RectTransform)alone.transform;
+            aloneRect.anchoredPosition = new Vector2(0f, -170f);
+            aloneRect.sizeDelta = new Vector2(460f, 90f);
+            alone.GetComponentInChildren<Text>().text = "PLAY ALONE";
+            Text status = Label("Online Status", panel, middle, new Vector2(0f, -270f), new Vector2(1100f, 90f), 32, TextAnchor.MiddleCenter);
+            Set(hud, "onlineButton", online);
+            Set(hud, "onlineStatus", status);
+        }
+
+        static void SetFlags(Object target, string field, NetworkObject.OwnershipStatus value) =>
+            Edit(target, field, p => p.intValue = (int)value);
+
         // ---------- Prefabs ----------
 
-        static Combatant FighterPrefab(string name, int coat, int bar, Mesh barBack, WeaponData weapon,
+        static GameObject FighterPrefab(string name, int coat, int bar, Mesh barBack, WeaponData weapon,
             Material lit, Material unlit, Material shadow)
         {
             Mesh body = SaveMesh(name + "Body", new LowPolyMesh()
@@ -330,7 +456,7 @@ namespace SnowRoyale.EditorTools
 
             GameObject bars = Child("Health Bar", root.transform);
             bars.transform.localPosition = new Vector3(0f, 2.35f, 0f);
-            bars.transform.localRotation = Quaternion.Euler(56f, 0f, 0f);
+            bars.transform.localRotation = Quaternion.Euler(52f, 0f, 0f);
             Visual("Back", bars.transform, barBack, unlit);
             // The fill grows from its left edge, so its mesh starts at zero.
             Mesh fill = SaveMesh(name + "BarFill", new LowPolyMesh().Quad(
@@ -342,7 +468,8 @@ namespace SnowRoyale.EditorTools
             Set(fighter, "visual", visual.transform);
             Set(fighter, "gun", gun.GetComponent<MeshFilter>());
             Set(fighter, "healthFill", fillObject.transform);
-            return SavePrefab(root).GetComponent<Combatant>();
+            MakeOnline(root, name == "Bot");
+            return SavePrefab(root);
         }
 
         static GameObject BulletPrefab(Material unlit)
@@ -376,8 +503,42 @@ namespace SnowRoyale.EditorTools
             return prefab;
         }
 
+        public static (WeaponData, WeaponData) Launchers() => (
+            Weapon("Grenade Launcher", WeaponClass.GrenadeLauncher, 45f, 1, 0f, 0.8f, 6, 3.5f, 17f, 4f, 18f,
+                new LowPolyMesh().Box(new Vector3(0f, 0f, 0.4f), new Vector3(0.24f, 0.24f, 0.9f), Wood), 3.2f),
+            Weapon("Big Launcher", WeaponClass.BigLauncher, 80f, 1, 0f, 0.6f, 1, 2.2f, 19f, 4f, 18f,
+                new LowPolyMesh().Box(new Vector3(0f, 0f, 0.5f), new Vector3(0.2f, 0.2f, 1.1f), GunMetal), 4.5f));
+
+        /// <summary>Puts the grenades, their explosions and the landing circle into the match. Safe to run again.</summary>
+        public static void AddGrenades(MatchManager match)
+        {
+            Material unlit = AssetDatabase.LoadAssetAtPath<Material>($"{Art}/Unlit.mat");
+            Material blast = Mat("Blast", "Universal Render Pipeline/Particles/Unlit", null, Color.white);
+            Mesh chunk = SaveMesh("BlastChunk", new LowPolyMesh().Ball(Vector3.zero, 0.5f, Snow));
+
+            GameObject grenade = Visual("Grenade", null, SaveMesh("Grenade", new LowPolyMesh().Ball(Vector3.zero, 0.2f, Red)), unlit);
+            var trail = grenade.AddComponent<TrailRenderer>();
+            trail.sharedMaterial = blast;
+            trail.time = 0.35f;
+            trail.widthCurve = AnimationCurve.Linear(0f, 0.22f, 1f, 0f);
+            trail.startColor = trail.endColor = new Color(1f, 0.55f, 0.2f);
+            trail.shadowCastingMode = ShadowCastingMode.Off;
+            grenade = SavePrefab(grenade);
+
+            Transform old = match.transform.Find("Grenades");
+            if (old != null) Object.DestroyImmediate(old.gameObject);
+            var system = Child("Grenades", match.transform).AddComponent<GrenadeSystem>();
+            GameObject circle = Visual("Landing Circle", system.transform, SaveMesh("LandingCircle", new LowPolyMesh().Ring(1f, 0.07f, 40, Orange)), unlit);
+            circle.SetActive(false);
+            Set(system, "grenadePrefab", grenade);
+            Set(system, "circle", circle.transform);
+            Set(system, "chunk", chunk);
+            Set(system, "paint", blast);
+            Set(match, "grenades", system);
+        }
+
         static WeaponData Weapon(string displayName, WeaponClass weaponClass, float damage, int pellets, float spread,
-            float fireInterval, int magazine, float reload, float range, float speed, float lead, LowPolyMesh shape)
+            float fireInterval, int magazine, float reload, float speed, float lead, float view, LowPolyMesh shape, float blast = 0f)
         {
             Mesh mesh = SaveMesh("Gun" + weaponClass, shape);
             string path = $"{Weapons}/{weaponClass}.asset";
@@ -393,12 +554,15 @@ namespace SnowRoyale.EditorTools
                 weapon.fireInterval = fireInterval;
                 weapon.magazine = magazine;
                 weapon.reloadTime = reload;
-                weapon.range = range;
                 weapon.bulletSpeed = speed;
                 weapon.cameraLead = lead;
+                weapon.viewSize = view;
+                weapon.blastRadius = blast;
                 AssetDatabase.CreateAsset(weapon, path);
             }
-            weapon.mesh = mesh;
+            // Real models win over the plain blocks.
+            Mesh model = WeaponBuilder.Find(weaponClass);
+            weapon.mesh = model != null ? model : mesh;
             EditorUtility.SetDirty(weapon);
             return weapon;
         }
@@ -449,6 +613,7 @@ namespace SnowRoyale.EditorTools
             Label("Goal", start, new Vector2(0.5f, 0.5f), new Vector2(0f, 60f), new Vector2(1100f, 50f), 32, TextAnchor.MiddleCenter).text =
                 "Grab a gun, beat the storm, be the last one standing";
             Button startButton = MakeButton("Start", start, new Vector2(0.5f, 0.5f), new Vector2(0f, -60f), new Vector2(360f, 100f), "PLAY", out _);
+            AddOnlineMenu(hud, start, startButton);
 
             RectTransform end = Rect("End Panel", safe, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             Panel(end, new Color(0.05f, 0.1f, 0.2f, 0.7f)).raycastTarget = true;
@@ -669,8 +834,11 @@ namespace SnowRoyale.EditorTools
             return go;
         }
 
-        static void Set(Object target, string field, Object value) =>
+        static void Set(Object target, string field, Object value)
+        {
+            if (value == null) throw new System.ArgumentNullException(field, $"{target.GetType().Name}.{field} would be left empty");
             Edit(target, field, p => p.objectReferenceValue = value);
+        }
 
         static void Set(Object target, string field, float value) =>
             Edit(target, field, p => p.floatValue = value);

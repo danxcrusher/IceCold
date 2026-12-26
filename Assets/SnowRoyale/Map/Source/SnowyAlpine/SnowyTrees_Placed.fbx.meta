@@ -1,0 +1,56 @@
+fileFormatVersion: 2
+guid: a363c150a41cbae2c1f537d6ddcf18ff
+ModelImporter:
+  serializedVersion: 22200
+  internalIDToNameTable: []
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: BareBush
+    second: {fileID: 2100000, guid: ad95e6ff5e0a31808bf5e66eface3d09, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: BareTreeSnowy
+    second: {fileID: 2100000, guid: a6d8108e107f864e8509b2209d4a1b7e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: SnowyPineA
+    second: {fileID: 2100000, guid: 0557d986b37306ac66907bd20ee831cc, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: SnowyPineB
+    second: {fileID: 2100000, guid: dacf7ea6aa323e46d252df9b8a882f10, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: SnowyPineC
+    second: {fileID: 2100000, guid: 38081c0c1556bed2a1d94a52019fd628, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: SnowyPineHeavy
+    second: {fileID: 2100000, guid: 16c4094157eee602171e93d607b18659, type: 2}
+  materials:
+    materialImportMode: 2
+    materialName: 0
+    materialSearch: 1
+    materialLocation: 1
+  animations:
+    importAnimation: 0
+  meshes:
+    globalScale: 1
+    addColliders: 0
+    useFileScale: 1
+    useFileUnits: 1
+  tangentSpace:
+    normalImportMode: 0
+    tangentImportMode: 3
+  importAnimation: 0
+  animationType: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

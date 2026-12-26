@@ -1,0 +1,31 @@
+fileFormatVersion: 2
+guid: 964795f4b71f2e0788e2a1a22edb04f3
+ModelImporter:
+  serializedVersion: 22200
+  internalIDToNameTable: []
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: BareTreeSnowy
+    second: {fileID: 2100000, guid: a6d8108e107f864e8509b2209d4a1b7e, type: 2}
+  materials:
+    materialImportMode: 2
+    materialName: 0
+    materialSearch: 1
+    materialLocation: 1
+  animations:
+    importAnimation: 0
+  meshes:
+    globalScale: 1
+    addColliders: 0
+    useFileScale: 1
+    useFileUnits: 1
+  tangentSpace:
+    normalImportMode: 0
+    tangentImportMode: 3
+  importAnimation: 0
+  animationType: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

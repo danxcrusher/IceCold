@@ -1,0 +1,31 @@
+fileFormatVersion: 2
+guid: 2c1007661b6199af30f1f80804747c9e
+ModelImporter:
+  serializedVersion: 22200
+  internalIDToNameTable: []
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: SnowyPineHeavy
+    second: {fileID: 2100000, guid: 16c4094157eee602171e93d607b18659, type: 2}
+  materials:
+    materialImportMode: 2
+    materialName: 0
+    materialSearch: 1
+    materialLocation: 1
+  animations:
+    importAnimation: 0
+  meshes:
+    globalScale: 1
+    addColliders: 0
+    useFileScale: 1
+    useFileUnits: 1
+  tangentSpace:
+    normalImportMode: 0
+    tangentImportMode: 3
+  importAnimation: 0
+  animationType: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

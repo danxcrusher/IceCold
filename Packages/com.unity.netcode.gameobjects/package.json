@@ -1,0 +1,32 @@
+{
+  "name": "com.unity.netcode.gameobjects",
+  "displayName": "Netcode for GameObjects",
+  "description": "Netcode for GameObjects is a high-level netcode SDK that provides networking capabilities to GameObject/MonoBehaviour workflows within Unity and sits on top of underlying transport layer.",
+  "version": "3.3.1",
+  "unity": "6000.7",
+  "unityRelease": "0b8",
+  "dependencies": {
+    "com.unity.nuget.mono-cecil": "1.11.4",
+    "com.unity.transport": "6.7.0",
+    "com.unity.netcode": "7.2.0"
+  },
+  "samples": [
+    {
+      "displayName": "Bootstrap",
+      "description": "A lightweight sample to get started",
+      "path": "Samples~/Bootstrap"
+    }
+  ],
+  "_upm": {
+    "changelog": "### Fixed\n\n- Fixed an AssemblyLoadContext leak in our test suite"
+  },
+  "upmCi": {
+    "footprint": "bf34dd407eaa58e5d1666cc1f02a7828b484164a"
+  },
+  "documentationUrl": "https://docs.unity3d.com/Packages/com.unity.netcode.gameobjects@3.3/manual/index.html",
+  "repository": {
+    "url": "https://github.com/Unity-Technologies/com.unity.netcode.gameobjects.git",
+    "type": "git",
+    "revision": "dbf5323179a00807fcfefed60ac8e7ec3c2c50c9"
+  }
+}

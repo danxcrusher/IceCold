@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c49d1670cf102234dbc397a480d19343, type: 3}
+  m_Name: RoyalSniper
+  m_EditorClassIdentifier: Assembly-CSharp::SnowRoyale.WeaponData
+  displayName: Royal Sniper
+  weaponClass: 6
+  mesh: {fileID: 4300000, guid: 9e2a79fda8dbef340aeb6991d604b6bd, type: 2}
+  material: {fileID: 2100000, guid: f67663c4f8855c740ad4710c71d2bf84, type: 2}
+  pistol: 0
+  shouldered: 1
+  stock: {x: 0, y: 0.041999996, z: -0.3318}
+  support: {x: 0, y: 0.062999986, z: 0.40319997}
+  frontHandle: 0
+  aimUp: 0
+  damage: 60
+  pellets: 1
+  spread: 0.5
+  fireInterval: 1.1
+  magazine: 10
+  reloadTime: 2.8
+  flyPastScreen: 10
+  bulletSpeed: 70
+  blastRadius: 0
+  viewSize: 18.6
+  cameraLead: 5.8

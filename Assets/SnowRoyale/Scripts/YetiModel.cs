@@ -1,0 +1,303 @@
+using UnityEngine;
+
+namespace SnowRoyale
+{
+    /// <summary>
+    /// Moves the yeti's body. The legs run where the fighter is going while the chest and gun point where it aims.
+    /// It only watches the fighter's position, so it works the same for you, bots and other players online.
+    /// </summary>
+    [RequireComponent(typeof(Animator))]
+    public sealed class YetiModel : MonoBehaviour
+    {
+        const float FallSeconds = 1.6f;
+        const float StayRaised = 1.2f, PistolStaysRaised = 0.6f;
+        /// <summary>How far apart the feet are at the widest point of a run, in metres.</summary>
+        const float FullStride = 1.1f;
+        const float PalmFromWrist = 0.11f;
+        // How the fingers and palm sit on a gun, for a gun that points forward.
+        static readonly Quaternion GripTurn = Quaternion.LookRotation(Vector3.left, new Vector3(0f, -0.35f, 1f));
+        static readonly int Speed = Animator.StringToHash("Speed");
+        static readonly int Pace = Animator.StringToHash("Pace");
+        static readonly int Fall = Animator.StringToHash("Fall");
+
+        [SerializeField] Transform spine;
+        [SerializeField] Transform leftHand;
+        [SerializeField] Transform rightHand;
+        [SerializeField] Transform gun;
+        [SerializeField] Transform shadow;
+        [Header("Pistols")]
+        [Tooltip("Where the grip is, measured from the middle of the shoulders.")]
+        [SerializeField] Vector3 pistolReach = new Vector3(0.06f, 0.05f, 0.68f);
+        [Header("Running")]
+        [Tooltip("How many metres one run cycle covers at normal animation speed, per second.")]
+        [SerializeField] float runSpeed = 2.6f;
+
+        [Header("Guns with a stock")]
+        [Tooltip("Where the stock rests, measured from the right shoulder joint.")]
+        [SerializeField] Vector3 pocket = new Vector3(-0.04f, 0f, 0.1f);
+        [Tooltip("The same while carrying the gun lowered.")]
+        [SerializeField] Vector3 carryPocket = new Vector3(-0.02f, -0.14f, 0.12f);
+        [Tooltip("How the gun is turned while carried: down, then across the body.")]
+        [SerializeField] Vector3 carryTurn = new Vector3(16f, -54f, 0f);
+        [Tooltip("Leans the cheek onto the stock while aiming.")]
+        [SerializeField] Vector3 cheekTurn = new Vector3(6f, 4f, -14f);
+
+        Animator animator;
+        Transform head, leftFoot, rightFoot;
+        WeaponData held;
+        float raised;
+        float raisedUntil;
+        float kick;
+        Renderer look;
+        Transform facing;
+        Vector3 lastPosition;
+        Vector3 velocity;
+        float legYaw;
+        float running;
+        float fallLeft;
+        bool down;
+
+        void Awake()
+        {
+            animator = GetComponent<Animator>();
+            look = GetComponentInChildren<Renderer>();
+            facing = transform.parent;
+            head = Chest(rightHand).Find("Neck/Head");
+            foreach (Transform bone in GetComponentsInChildren<Transform>())
+            {
+                if (bone.name == "LeftFoot") leftFoot = bone;
+                if (bone.name == "RightFoot") rightFoot = bone;
+            }
+            lastPosition = facing.position;
+            // Without this every yeti would step at exactly the same time.
+            animator.Play(0, 0, Random.value);
+        }
+
+        // Hand, forearm, upper arm, shoulder, chest.
+        static Transform Chest(Transform hand) => hand.parent.parent.parent.parent;
+
+        public void Hold(WeaponData weapon) => held = weapon;
+
+        /// <summary>Brings the gun up to shoot. It sinks again a moment after the last call.</summary>
+        public void RaiseGun() => raisedUntil = Time.time + (held != null && held.pistol ? PistolStaysRaised : StayRaised);
+
+        public void Kick(float strength)
+        {
+            kick = strength;
+            // Never fire from the hip, even when somebody else's shot arrives without a warning.
+            raised = Mathf.Max(raised, 0.7f);
+            RaiseGun();
+        }
+
+        /// <summary>Plays the knockout, then hides the body.</summary>
+        public void KnockOut()
+        {
+            down = true;
+            fallLeft = FallSeconds;
+            transform.localRotation = Quaternion.identity;
+            animator.SetLayerWeight(1, 0f);
+            animator.CrossFade(Fall, 0.08f, 0);
+        }
+
+        void Update()
+        {
+            if (down)
+            {
+                fallLeft -= Time.deltaTime;
+                if (fallLeft <= 0f) facing.gameObject.SetActive(false);
+                return;
+            }
+
+            float dt = Time.deltaTime;
+            if (dt <= 0f) return;
+            Vector3 moved = (facing.position - lastPosition) / dt;
+            lastPosition = facing.position;
+            moved.y = 0f;
+            // Online fighters move in small jumps, so smooth it. A huge jump is a respawn, not running.
+            if (moved.sqrMagnitude < 900f) velocity = Vector3.Lerp(velocity, moved, 1f - Mathf.Exp(-14f * dt));
+
+            float speed = velocity.magnitude;
+            float yaw = 0f;
+            float direction = 1f;
+            if (speed > 0.5f)
+            {
+                Vector3 local = facing.InverseTransformDirection(velocity);
+                yaw = Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg;
+                // Going backward looks better as a backward run than as legs twisted the wrong way round.
+                if (Mathf.Abs(yaw) > 100f)
+                {
+                    yaw -= Mathf.Sign(yaw) * 180f;
+                    direction = -1f;
+                }
+            }
+            legYaw = Mathf.LerpAngle(legYaw, yaw, 1f - Mathf.Exp(-12f * dt));
+            transform.localRotation = Quaternion.Euler(0f, legYaw, 0f);
+            running = Mathf.Clamp01(speed / 3f);
+            animator.SetFloat(Speed, running);
+            animator.SetFloat(Pace, direction * Mathf.Max(0.6f, speed / runSpeed));
+        }
+
+        void LateUpdate()
+        {
+            // Turn the chest back, so it keeps pointing where the fighter aims.
+            // Off screen the animation pauses, so turning it there would add up and spin the chest round.
+            if (!look.isVisible) return;
+            if (shadow != null) shadow.rotation = Quaternion.FromToRotation(Vector3.up, GroundMap.Normal(facing.position));
+            if (down) return;
+            spine.rotation = Quaternion.AngleAxis(-legYaw, Vector3.up) * spine.rotation;
+
+            bool raise = Time.time < raisedUntil;
+            raised = Mathf.MoveTowards(raised, raise ? 1f : 0f, Time.deltaTime * (raise ? 8f : 3f));
+            kick = Mathf.MoveTowards(kick, 0f, Time.deltaTime * 5f);
+            float up = Mathf.SmoothStep(0f, 1f, raised);
+            if (held != null && held.pistol) HoldPistol(up);
+            else if (held != null) HoldAtShoulder(up);
+            if (held != null && held.shouldered) LeanOnStock(up);
+        }
+
+        /// <summary>Pistols are carried in the right hand while the left arm is free. The left hand joins in to shoot.</summary>
+        void HoldPistol(float up)
+        {
+            Transform rightFore = rightHand.parent, rightUpper = rightFore.parent, leftFore = leftHand.parent, leftUpper = leftFore.parent;
+            if (up < 1f) CarryInOneHand(1f - up);
+            Quaternion a = rightUpper.rotation, b = rightFore.rotation, c = rightHand.rotation;
+            Quaternion d = leftUpper.rotation, e = leftFore.rotation, f = leftHand.rotation;
+            if (up > 0f)
+            {
+                if (held.shouldered) HoldAtShoulder(1f);
+                else HoldInFront();
+            }
+            if (up <= 0f || up >= 1f) return;
+
+            // On the way up or down, turn each part of the arms from one pose to the other. Parents go first.
+            Quaternion a2 = rightUpper.rotation, b2 = rightFore.rotation, c2 = rightHand.rotation;
+            Quaternion d2 = leftUpper.rotation, e2 = leftFore.rotation, f2 = leftHand.rotation;
+            rightUpper.rotation = Quaternion.Slerp(a, a2, up);
+            rightFore.rotation = Quaternion.Slerp(b, b2, up);
+            rightHand.rotation = Quaternion.Slerp(c, c2, up);
+            leftUpper.rotation = Quaternion.Slerp(d, d2, up);
+            leftFore.rotation = Quaternion.Slerp(e, e2, up);
+            leftHand.rotation = Quaternion.Slerp(f, f2, up);
+            PutGunInRightHand();
+        }
+
+        /// <summary>
+        /// Standing, the arms hang down with the gun low. Running, the elbows bend and each arm swings with the
+        /// opposite leg. The gun arm swings less, to keep the gun steady. The swing is read from the feet, so the
+        /// arms always keep time with the legs.
+        /// </summary>
+        void CarryInOneHand(float amount)
+        {
+            Quaternion body = facing.rotation;
+            float stride = Mathf.Clamp(Vector3.Dot(rightFoot.position - leftFoot.position, transform.forward) / FullStride, -1f, 1f) * running;
+
+            // The shoulders turn with the arms while the eyes stay on the target.
+            Quaternion look = head.rotation;
+            spine.rotation = Quaternion.AngleAxis(-9f * stride * amount, Vector3.up)
+                * Quaternion.AngleAxis(5f * running * amount, body * Vector3.right) * spine.rotation;
+            head.rotation = look;
+
+            float left = stride, right = -stride;
+            SwingArm(leftHand, -1f, Mathf.Lerp(6f, -10f + 36f * left, running), Mathf.Lerp(22f, 80f + 10f * left, running), body);
+            Vector3 fingers = SwingArm(rightHand, 1f, Mathf.Lerp(2f, -8f + 24f * right, running), Mathf.Lerp(42f, 74f + 8f * right, running), body);
+            // The gun follows the forearm, with the wrist holding it a little steadier than the arm.
+            Vector3 steady = body * Quaternion.Euler(Mathf.Lerp(42f, 22f, running), -4f, 0f) * Vector3.forward;
+            rightHand.rotation = Quaternion.LookRotation(Vector3.Slerp(fingers, steady, 0.5f), body * Vector3.up) * GripTurn;
+            PutGunInRightHand();
+        }
+
+        /// <summary>Turns an arm forward at the shoulder and bends it at the elbow, in degrees. Returns where the forearm points.</summary>
+        static Vector3 SwingArm(Transform hand, float side, float forward, float bend, Quaternion body)
+        {
+            Transform fore = hand.parent, upper = fore.parent;
+            Vector3 upperWay = body * Quaternion.Euler(0f, 0f, 16f * side) * Quaternion.Euler(-forward, 0f, 0f) * Vector3.down;
+            Vector3 foreWay = body * Quaternion.Euler(0f, -10f * side, 0f) * Quaternion.Euler(-forward - bend, 0f, 0f) * Vector3.down;
+            upper.rotation = Quaternion.FromToRotation(fore.position - upper.position, upperWay) * upper.rotation;
+            fore.rotation = Quaternion.FromToRotation(hand.position - fore.position, foreWay) * fore.rotation;
+            // A loose hand: the fingers follow the forearm and the palm faces the body.
+            hand.rotation = Quaternion.LookRotation(body * Vector3.left * side, foreWay);
+            return foreWay;
+        }
+
+        void PutGunInRightHand()
+        {
+            gun.rotation = rightHand.rotation * Quaternion.Inverse(GripTurn);
+            gun.position = rightHand.position + rightHand.rotation * new Vector3(0f, PalmFromWrist, 0.03f);
+        }
+
+        /// <summary>
+        /// The way pistols are really held: in front of the face with nearly straight arms, the right hand on the grip
+        /// and the left hand wrapped around it.
+        /// </summary>
+        void HoldInFront()
+        {
+            Quaternion body = facing.rotation;
+            Vector3 chest = (leftHand.parent.parent.position + rightHand.parent.parent.position) * 0.5f;
+            Quaternion turn = body * Quaternion.Euler(-14f * kick, 0f, 0f);
+            gun.rotation = turn;
+            gun.position = chest + body * (pistolReach + Vector3.back * (0.08f * kick));
+
+            Vector3 right = turn * Vector3.right, front = turn * Vector3.forward - turn * Vector3.up * 0.35f;
+            Reach(rightHand, gun.position, turn * GripTurn, body * new Vector3(0.7f, -1f, 0f));
+            // A little lower and to the side, so the fingers of both hands do not share the same space.
+            Reach(leftHand, gun.position + turn * new Vector3(-0.04f, -0.04f, 0.02f), Quaternion.LookRotation(right, front), body * new Vector3(-0.7f, -1f, 0f));
+        }
+
+        /// <summary>
+        /// The way long guns are really held: the stock in the shoulder, the right hand on the grip, the left hand
+        /// under the front with its elbow below the gun, and the cheek on the stock. While only running, the gun
+        /// points down and across the body.
+        /// </summary>
+        void HoldAtShoulder(float up)
+        {
+            Quaternion body = facing.rotation;
+            Quaternion turn = body * Quaternion.Slerp(Quaternion.Euler(carryTurn), Quaternion.identity, up) * Quaternion.Euler(-6f * kick - held.aimUp * up, 0f, 0f);
+            Vector3 shoulder = rightHand.parent.parent.position + body * Vector3.Lerp(carryPocket, pocket, up);
+            gun.rotation = turn;
+            gun.position = shoulder - turn * (held.stock + Vector3.forward * (0.1f * kick));
+
+            Vector3 right = turn * Vector3.right, top = turn * Vector3.up, front = turn * Vector3.forward;
+            // In the yeti's hands Y runs along the fingers and Z comes out of the palm.
+            Reach(rightHand, gun.position, Quaternion.LookRotation(-right, front - top * 0.35f), body * new Vector3(0.75f, -1f, -0.25f));
+            Quaternion cup = held.frontHandle ? Quaternion.LookRotation(right, front - top * 0.35f)
+                : Quaternion.LookRotation(top, front + right * 0.7f);
+            // When the chest swings away, slide the left hand back along the gun instead of letting go.
+            Vector3 along = held.support;
+            for (int i = 0; i < 8 && !held.frontHandle && !CanReach(leftHand, gun.position + turn * along, cup); i++) along.z -= held.support.z * 0.08f;
+            Reach(leftHand, gun.position + turn * along, cup, body * new Vector3(-0.35f, -1f, 0f));
+        }
+
+        void LeanOnStock(float up)
+        {
+            Quaternion body = facing.rotation;
+            head.rotation = body * Quaternion.Slerp(Quaternion.identity, Quaternion.Euler(cheekTurn), up) * Quaternion.Inverse(body) * head.rotation;
+        }
+
+        static Vector3 WristFor(Vector3 palm, Quaternion turn) => palm - turn * new Vector3(0f, PalmFromWrist, 0.03f);
+
+        static bool CanReach(Transform hand, Vector3 palm, Quaternion turn)
+        {
+            Transform fore = hand.parent, upper = fore.parent;
+            float arm = Vector3.Distance(upper.position, fore.position) + Vector3.Distance(fore.position, hand.position);
+            return Vector3.Distance(upper.position, WristFor(palm, turn)) < arm * 0.99f;
+        }
+
+        /// <summary>Bends an arm so the palm lands on a point, with the elbow toward the given side.</summary>
+        static void Reach(Transform hand, Vector3 palm, Quaternion turn, Vector3 elbowSide)
+        {
+            Transform fore = hand.parent, upper = fore.parent;
+            Vector3 from = upper.position;
+            Vector3 wrist = WristFor(palm, turn);
+            float a = Vector3.Distance(from, fore.position), b = Vector3.Distance(fore.position, hand.position);
+            Vector3 line = wrist - from;
+            float far = Mathf.Clamp(line.magnitude, Mathf.Abs(a - b) + 0.01f, a + b - 0.01f);
+            line.Normalize();
+            float along = (a * a - b * b + far * far) / (2f * far);
+            Vector3 side = Vector3.ProjectOnPlane(elbowSide, line).normalized;
+            Vector3 elbow = from + line * along + side * Mathf.Sqrt(Mathf.Max(0f, a * a - along * along));
+            upper.rotation = Quaternion.FromToRotation(fore.position - from, elbow - from) * upper.rotation;
+            fore.rotation = Quaternion.FromToRotation(hand.position - fore.position, from + line * far - fore.position) * fore.rotation;
+            hand.rotation = turn;
+        }
+    }
+}

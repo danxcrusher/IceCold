@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c49d1670cf102234dbc397a480d19343, type: 3}
+  m_Name: BigLauncher
+  m_EditorClassIdentifier: Assembly-CSharp::SnowRoyale.WeaponData
+  displayName: Big Launcher
+  weaponClass: 9
+  mesh: {fileID: 4300000, guid: d14d56b330d516e4aac1ed29d9c13e8a, type: 2}
+  material: {fileID: 2100000, guid: 1045a31825d6cd14a9055f1a8df5a31c, type: 2}
+  pistol: 0
+  shouldered: 1
+  stock: {x: 0, y: 0.020999996, z: -0.25199997}
+  support: {x: 0, y: -0.028, z: 0.392}
+  frontHandle: 0
+  aimUp: 10
+  damage: 80
+  pellets: 1
+  spread: 0
+  fireInterval: 0.6
+  magazine: 1
+  reloadTime: 2.2
+  flyPastScreen: 10
+  bulletSpeed: 19
+  blastRadius: 4.5
+  viewSize: 18
+  cameraLead: 4

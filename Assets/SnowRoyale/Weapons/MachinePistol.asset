@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c49d1670cf102234dbc397a480d19343, type: 3}
+  m_Name: MachinePistol
+  m_EditorClassIdentifier: Assembly-CSharp::SnowRoyale.WeaponData
+  displayName: Machine Pistol
+  weaponClass: 5
+  mesh: {fileID: 4300000, guid: 3f2c1b0633317e64e89c165da59efd4d, type: 2}
+  material: {fileID: 2100000, guid: b174eac2677618a47a85a5915a06051c, type: 2}
+  pistol: 1
+  shouldered: 1
+  stock: {x: 0, y: 0.147, z: -0.28140002}
+  support: {x: 0, y: 0.11759999, z: 0.39899996}
+  frontHandle: 0
+  aimUp: 0
+  damage: 7
+  pellets: 1
+  spread: 8
+  fireInterval: 0.07
+  magazine: 40
+  reloadTime: 1.8
+  flyPastScreen: 10
+  bulletSpeed: 38
+  blastRadius: 0
+  viewSize: 16
+  cameraLead: 2.5

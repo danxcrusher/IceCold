@@ -22,8 +22,9 @@ namespace SnowRoyale
             touchRoot.SetActive(touch);
         }
 
-        public void Drive(Combatant player, Camera view)
+        public void Drive(Combatant player, CameraRig rig)
         {
+            Camera view = rig.View;
             Vector2 move = moveStick.Value;
             Vector2 aim = aimStick.Value;
             bool fire = aim.sqrMagnitude > 0.2f;
@@ -41,21 +42,31 @@ namespace SnowRoyale
             }
 
             Vector3 aimWorld = new Vector3(aim.x, 0f, aim.y);
+            // Pushing the stick further throws a grenade further, up to the edge of the screen.
+            float distance = aimWorld.sqrMagnitude < 0.01f ? 0f
+                : rig.EdgeDistance(player.Weapon, aimWorld.normalized) * Mathf.InverseLerp(0.35f, 1f, aim.magnitude);
             Mouse mouse = Mouse.current;
             if (!touch && mouse != null)
             {
                 Ray ray = view.ScreenPointToRay(mouse.position.ReadValue());
-                if (new Plane(Vector3.up, player.Position + Vector3.up).Raycast(ray, out float distance))
+                // Find the snow under the mouse. On a hill the first guess is off, so guess again from there.
+                Vector3 pointed = player.Position;
+                for (int i = 0; i < 5; i++)
                 {
-                    aimWorld = ray.GetPoint(distance) - player.Position;
-                    aimWorld.y = 0f;
+                    Vector3 chest = GroundMap.OnGround(pointed, Combatant.MuzzleHeight);
+                    if (!new Plane(Vector3.up, chest).Raycast(ray, out float away)) break;
+                    pointed = ray.GetPoint(away);
                 }
+                aimWorld = pointed - player.Position;
+                aimWorld.y = 0f;
+                distance = aimWorld.magnitude;
                 fire = mouse.leftButton.isPressed;
             }
 
             move = Vector2.ClampMagnitude(move, 1f);
             player.MoveInput = new Vector3(move.x, 0f, move.y);
             player.AimInput = aimWorld.sqrMagnitude > 0.01f ? aimWorld.normalized : Vector3.zero;
+            player.AimDistance = distance;
             player.WantsFire = fire;
         }
     }

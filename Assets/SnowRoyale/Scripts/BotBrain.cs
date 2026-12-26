@@ -9,7 +9,8 @@ namespace SnowRoyale
         const float FarThink = 0.7f;
         const float FarDistance = 35f;
         const float MaxSight = 19f;
-        const float LootSearch = 35f;
+        const float LootSearch = 60f;
+        const float TooCloseForGrenades = 5f;
 
         readonly MatchManager match;
         readonly Combatant self;
@@ -20,6 +21,7 @@ namespace SnowRoyale
         Vector3 lastPosition;
         float nextThink;
         float aimError;
+        float throwError;
         float reactAt;
         float strafe = 1f;
         float stuckTime;
@@ -53,8 +55,10 @@ namespace SnowRoyale
 
             Vector3 toTarget = Planar(target.Position - self.Position);
             self.AimInput = Quaternion.Euler(0f, aimError, 0f) * toTarget.normalized;
-            float range = self.Weapon.range;
-            self.WantsFire = time >= reactAt && toTarget.sqrMagnitude < range * range;
+            float distance = toTarget.magnitude;
+            self.AimDistance = distance + throwError;
+            self.WantsFire = time >= reactAt && distance < Sight(toTarget)
+                && (!self.Weapon.Explodes || distance > TooCloseForGrenades);
         }
 
         void Think(float time, float interval)
@@ -66,6 +70,7 @@ namespace SnowRoyale
                 reactAt = time + Random.Range(0.35f, 0.8f);
             }
             aimError = Random.Range(-7f, 7f);
+            throwError = Random.Range(-2f, 2f);
             if (Random.value < 0.15f) strafe = -strafe;
 
             if (self.Weapon.weaponClass == WeaponClass.Pistol) match.Loot.TryTake(self);
@@ -94,7 +99,7 @@ namespace SnowRoyale
                 float distance = to.magnitude;
                 Vector3 forward = to / Mathf.Max(0.01f, distance);
                 Vector3 side = new Vector3(forward.z, 0f, -forward.x) * strafe;
-                float ideal = Mathf.Min(self.Weapon.range * 0.6f, 12f);
+                float ideal = self.Weapon.viewSize * 0.6f;
                 float push = Mathf.Clamp((distance - ideal) * 0.4f, -1f, 1f);
                 return (forward * push + side * 0.8f).normalized;
             }
@@ -133,25 +138,38 @@ namespace SnowRoyale
         Combatant FindTarget()
         {
             Combatant best = null;
-            float sight = Mathf.Min(self.Weapon.range * 1.15f, MaxSight);
-            float bestSqr = sight * sight;
+            float bestSqr = MaxSight * MaxSight;
             var fighters = match.Fighters;
             for (int i = 0; i < fighters.Count; i++)
             {
                 Combatant other = fighters[i];
                 if (other == self || !other.IsAlive) continue;
                 float sqr = (other.Position - self.Position).sqrMagnitude;
-                if (sqr >= bestSqr || !CanSee(other)) continue;
+                if (sqr >= bestSqr) continue;
+                float sight = Sight(Planar(other.Position - self.Position));
+                if (sqr >= sight * sight || !CanSee(other)) continue;
                 bestSqr = sqr;
                 best = other;
             }
             return best;
         }
 
+        /// <summary>
+        /// Bots see no further than a person with the same gun would on their screen. The screen shows less below
+        /// than above, so the shorter side counts. Otherwise a bot could shoot somebody who cannot see it.
+        /// </summary>
+        float Sight(Vector3 to)
+        {
+            Vector3 way = to.normalized;
+            CameraRig rig = match.CameraRig;
+            return Mathf.Min(MaxSight, rig.EdgeDistance(self.Weapon, way), rig.EdgeDistance(self.Weapon, -way));
+        }
+
         bool CanSee(Combatant other)
         {
             Vector3 eye = self.Position + Vector3.up;
             Vector3 to = other.Position + Vector3.up - eye;
+            if (GroundMap.RidgeBetween(eye, eye + to)) return false;
             return !Physics.Raycast(eye, to.normalized, out RaycastHit hit, to.magnitude,
                        Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
                    || match.FindByCollider(hit.collider) != null;
