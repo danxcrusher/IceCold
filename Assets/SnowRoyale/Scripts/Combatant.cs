@@ -13,6 +13,8 @@ namespace SnowRoyale
         const float RegenDelay = 4f;
         const float RegenPerSecond = 12f;
         const float AskAgain = 0.5f;
+        /// <summary>How long we trust our own hit before the fighter's owner has to agree.</summary>
+        const float TrustHit = 1.5f;
 
         [SerializeField] float moveSpeed = 6f;
         [SerializeField] float acceleration = 45f;
@@ -35,6 +37,9 @@ namespace SnowRoyale
         float nextDownReport;
         Combatant downedBy;
         float nextLootAsk;
+        float unconfirmed;
+        float trustUntil;
+        float confirmedHealth;
 
         public string DisplayName { get; private set; }
         public bool IsPlayer { get; private set; }
@@ -51,6 +56,8 @@ namespace SnowRoyale
         public ulong NetworkId => IsOnline ? net.NetworkObjectId : 0;
         public Collider Body => controller;
         public Vector3 Position => transform.position;
+        public float Yaw => visual.eulerAngles.y;
+        public NetFighter Net => net;
 
         /// <summary>World-space planar direction, length 0 to 1.</summary>
         public Vector3 MoveInput { get; set; }
@@ -119,6 +126,7 @@ namespace SnowRoyale
         public void TakeOver()
         {
             Health = net.Health;
+            unconfirmed = 0f;
             velocity = Vector3.zero;
             nextDownReport = 0f;
         }
@@ -148,20 +156,36 @@ namespace SnowRoyale
                 Health = Mathf.Min(maxHealth, Health + RegenPerSecond * dt);
             RefreshHealthBar();
             TickPunch(dt);
-            if (IsOnline) net.Share(Health, Weapon.weaponClass, visual.eulerAngles.y);
+            if (IsOnline) net.Share(Health, Weapon.weaponClass);
         }
 
         /// <summary>Only the flat position is sent over the internet. The height is the same on every device.</summary>
         public void StandOnGround() => transform.position = GroundMap.OnGround(transform.position);
 
-        /// <summary>Shows a fighter that somebody else's game controls. NetworkTransform moves it.</summary>
+        /// <summary>Shows a fighter that somebody else's game controls.</summary>
         void TickRemote(float dt)
         {
-            StandOnGround();
-            visual.rotation = Quaternion.Slerp(visual.rotation, Quaternion.Euler(0f, net.Yaw, 0f), 1f - Mathf.Exp(-18f * dt));
-            Health = net.Health;
+            if (net.ShowMove(dt, out Vector2 spot, out float yaw))
+            {
+                transform.position = GroundMap.OnGround(new Vector3(spot.x, 0f, spot.y));
+                visual.rotation = Quaternion.Euler(0f, yaw, 0f);
+            }
+            ShowHealth();
             RefreshHealthBar();
             TickPunch(dt);
+        }
+
+        /// <summary>
+        /// The owner's answer to our hits takes a moment to come back over the internet. Until then we already
+        /// take our own hits off, so the bar drops when the bullet lands. Only the owner can knock the fighter out.
+        /// </summary>
+        void ShowHealth()
+        {
+            float told = net.Health;
+            if (told < confirmedHealth) unconfirmed = Mathf.Max(0f, unconfirmed - (confirmedHealth - told));
+            confirmedHealth = told;
+            if (Time.time > trustUntil) unconfirmed = 0f;
+            Health = told > 0f ? Mathf.Max(1f, told - unconfirmed) : 0f;
         }
 
         void TickPunch(float dt)
@@ -226,6 +250,8 @@ namespace SnowRoyale
         {
             if (IsMine) { TakeDamage(amount, attacker); return; }
             punch = 1f;
+            unconfirmed += amount;
+            trustUntil = Time.time + TrustHit;
             net.HitRpc(amount, attacker != null ? attacker.NetworkId : 0);
         }
 
@@ -241,7 +267,7 @@ namespace SnowRoyale
 
             Health = 0f;
             if (!IsOnline) { match.Eliminate(this, attacker, match.AliveCount); return; }
-            net.Share(0f, Weapon.weaponClass, visual.eulerAngles.y);
+            net.Share(0f, Weapon.weaponClass);
             nextDownReport = 0f;
             downedBy = attacker;
             ReportDown();

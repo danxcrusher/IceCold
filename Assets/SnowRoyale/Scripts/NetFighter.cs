@@ -16,17 +16,24 @@ namespace SnowRoyale
         readonly NetworkVariable<FixedString32Bytes> sharedName = new(writePerm: NetworkVariableWritePermission.Owner);
         readonly NetworkVariable<byte> sharedHealth = new(100, writePerm: NetworkVariableWritePermission.Owner);
         readonly NetworkVariable<byte> sharedWeapon = new(writePerm: NetworkVariableWritePermission.Owner);
-        readonly NetworkVariable<byte> sharedYaw = new(writePerm: NetworkVariableWritePermission.Owner);
 
+        /// <summary>Stopping is said a few times, because a movement message may get lost.</summary>
+        const int Repeats = 4;
+        const float StillAlive = 1f;
+
+        readonly RemoteMotion motion = new();
         MatchManager match;
         Combatant fighter;
         string startName;
+        Vector2 sentSpot;
+        float sentYaw;
+        float sentAt = float.NegativeInfinity;
+        int repeats;
 
         public bool IsBot => isBot;
         public string DisplayName => sharedName.Value.ToString();
         public float Health => sharedHealth.Value;
         public WeaponClass Weapon => (WeaponClass)sharedWeapon.Value;
-        public float Yaw => sharedYaw.Value * (360f / 256f);
 
         /// <summary>Called by the owner just before the fighter appears for everyone.</summary>
         public void Prepare(string displayName) => startName = displayName;
@@ -48,16 +55,39 @@ namespace SnowRoyale
 
         protected override void OnOwnershipChanged(ulong previous, ulong current)
         {
+            motion.Forget();
             if (match != null && previous != current) match.OnOwnerChanged(fighter);
         }
 
         /// <summary>Owner only: passes on whatever changed. Unchanged values are not sent.</summary>
-        public void Share(float health, WeaponClass weapon, float yaw)
+        public void Share(float health, WeaponClass weapon)
         {
             sharedHealth.Value = (byte)Mathf.Clamp(Mathf.CeilToInt(health), 0, 255);
             sharedWeapon.Value = (byte)weapon;
-            sharedYaw.Value = (byte)Mathf.RoundToInt(Mathf.Repeat(yaw, 360f) * (256f / 360f));
         }
+
+        /// <summary>Owner only: true when the others need to hear where this fighter is now.</summary>
+        public bool HasMoved(Vector2 spot, float yaw)
+        {
+            bool moved = (spot - sentSpot).sqrMagnitude > 0.0004f || Mathf.Abs(Mathf.DeltaAngle(yaw, sentYaw)) > 1.5f;
+            if (moved) repeats = Repeats;
+            else if (repeats > 0) repeats--;
+            else if (Time.unscaledTime - sentAt < StillAlive) return false;
+            sentSpot = spot;
+            sentYaw = yaw;
+            sentAt = Time.unscaledTime;
+            return true;
+        }
+
+        /// <summary>The fighter's owner told us where it was at the given moment.</summary>
+        public void HearMove(SenderClock clock, double time, Vector2 spot, float yaw)
+        {
+            if (IsOwner) return;
+            Vector3 here = transform.position;
+            motion.Add(clock, time, spot, yaw, new Vector2(here.x, here.z));
+        }
+
+        public bool ShowMove(float dt, out Vector2 spot, out float yaw) => motion.Show(dt, out spot, out yaw);
 
         void OnWeaponChanged(byte previous, byte current)
         {

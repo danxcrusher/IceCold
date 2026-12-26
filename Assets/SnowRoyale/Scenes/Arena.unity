@@ -54416,7 +54416,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::SnowRoyale.OnlineSession
   matchPrefab: {fileID: 4364016201903709229, guid: d3c50ff7b0dffce4ba15400055518ec6, type: 3}
   maxPlayers: 30
-  lobbySeconds: 20
+  lobbySeconds: 30
 --- !u!1001 &832574200
 PrefabInstance:
   m_ObjectHideFlags: 0

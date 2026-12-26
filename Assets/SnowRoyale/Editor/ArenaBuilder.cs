@@ -353,14 +353,9 @@ namespace SnowRoyale.EditorTools
             SetFlags(identity, "Ownership", isBot ? NetworkObject.OwnershipStatus.Distributable : NetworkObject.OwnershipStatus.None);
             identity.DontDestroyWithOwner = isBot;
 
+            // NetMatch sends the movement, because NetworkTransform looked choppy on phones.
             var mover = root.GetComponent<NetworkTransform>();
-            if (mover == null) mover = root.AddComponent<NetworkTransform>();
-            mover.AuthorityMode = NetworkTransform.AuthorityModes.Owner;
-            mover.SyncPositionY = false;
-            mover.SyncRotAngleX = mover.SyncRotAngleY = mover.SyncRotAngleZ = false;
-            mover.SyncScaleX = mover.SyncScaleY = mover.SyncScaleZ = false;
-            mover.PositionThreshold = 0.03f;
-            mover.UseHalfFloatPrecision = true;
+            if (mover != null) Object.DestroyImmediate(mover);
 
             var net = root.GetComponent<NetFighter>();
             if (net == null) net = root.AddComponent<NetFighter>();

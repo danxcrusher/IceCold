@@ -1,6 +1,9 @@
+using System;
+using System.Collections.Generic;
 using Unity.Netcode;
 using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
+using Random = UnityEngine.Random;
 
 namespace SnowRoyale
 {
@@ -13,12 +16,17 @@ namespace SnowRoyale
     public sealed partial class NetMatch : NetworkBehaviour
     {
         const double Countdown = 4.0;
+        /// <summary>Seconds between two movement messages.</summary>
+        public const float MoveInterval = 0.05f;
 
         readonly NetworkVariable<double> lobbyEnds = new(writePerm: NetworkVariableWritePermission.Owner);
         readonly NetworkVariable<bool> started = new(writePerm: NetworkVariableWritePermission.Owner);
 
         MatchManager match;
         float lobbySeconds;
+        double nextMoves;
+        readonly Dictionary<ulong, SenderClock> clocks = new();
+        readonly MoveList moves = new();
 
         public static NetMatch Current { get; private set; }
 
@@ -53,6 +61,55 @@ namespace SnowRoyale
             for (int i = 0; i < players.Length; i++) players[i] = ids[i];
             match.PlanOnline(out Vector2[] loot, out Vector2[] spawns);
             StartRpc(Random.Range(1, int.MaxValue), Now + Countdown, players, spawns, loot);
+        }
+
+        /// <summary>
+        /// Tells everyone where our fighters are now, all in one small message. The exact time goes along,
+        /// so the others can show the movement evenly even when our game or the internet stutters.
+        /// </summary>
+        void LateUpdate()
+        {
+            double now = Time.unscaledTimeAsDouble;
+            if (!IsSpawned || match == null || now < nextMoves || PlayerCount < 2) return;
+            nextMoves = Math.Max(nextMoves + MoveInterval, now);
+
+            moves.Clear((ushort)((long)(now * 1000.0) & 0xFFFF));
+            for (int i = 0; i < match.Fighters.Count; i++)
+            {
+                Combatant fighter = match.Fighters[i];
+                if (!fighter.IsAlive || !fighter.IsOnline || !fighter.IsMine) continue;
+                Vector3 position = fighter.Position;
+                var spot = new Vector2(position.x, position.z);
+                if (fighter.Net.HasMoved(spot, fighter.Yaw)) moves.Add(fighter.NetworkId, spot, fighter.Yaw);
+            }
+            if (moves.Count > 0) MovesRpc(new MoveMessage { list = moves });
+        }
+
+        [Rpc(SendTo.NotMe, InvokePermission = RpcInvokePermission.Everyone, Delivery = RpcDelivery.Unreliable)]
+        void MovesRpc(MoveMessage message, RpcParams from = default)
+        {
+            MoveList list = message.list;
+            if (match == null) return;
+            ulong sender = from.Receive.SenderClientId;
+            if (!clocks.TryGetValue(sender, out SenderClock clock)) clocks.Add(sender, clock = new SenderClock());
+            double time = clock.Hear(list.Stamp, Time.unscaledTimeAsDouble);
+            for (int i = 0; i < list.Count; i++)
+            {
+                MoveList.Move move = list[i];
+                Combatant fighter = match.FindOnline(move.id);
+                if (fighter != null && fighter.IsOnline) fighter.Net.HearMove(clock, time, move.spot, move.yaw);
+            }
+        }
+
+        /// <summary>How late we show the other players on purpose, in seconds. For the speed text.</summary>
+        public float WorstDelay
+        {
+            get
+            {
+                float worst = 0f;
+                foreach (SenderClock clock in clocks.Values) worst = Mathf.Max(worst, clock.Delay);
+                return worst;
+            }
         }
 
         [Rpc(SendTo.Everyone, InvokePermission = RpcInvokePermission.Owner)]

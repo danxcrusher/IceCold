@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using Unity.Netcode;
 using Unity.Netcode.Transports.UTP;
@@ -17,9 +18,15 @@ namespace SnowRoyale
 
         [SerializeField] NetMatch matchPrefab;
         [Tooltip("The most real people in one match. Bots fill the other places.")]
+        /// <summary>
+        /// Only games with the same number meet online. Raise it whenever a change means that an older app
+        /// would not understand a newer one: other messages, other weapons, or another map.
+        /// </summary>
+        const string OnlineVersion = "2";
+
         [SerializeField, Range(2, 30)] int maxPlayers = 30;
         [Tooltip("How many seconds a new room waits for more people before it starts.")]
-        [SerializeField, Range(3f, 60f)] float lobbySeconds = 20f;
+        [SerializeField, Range(3f, 60f)] float lobbySeconds = 30f;
 
         ISession session;
         bool busy;
@@ -77,8 +84,19 @@ namespace SnowRoyale
 
             Status = "Looking for players...";
             session = await MultiplayerService.Instance.MatchmakeSessionAsync(
-                new QuickJoinOptions { CreateSession = true },
-                new SessionOptions { MaxPlayers = maxPlayers }.WithDistributedAuthorityNetwork());
+                new QuickJoinOptions
+                {
+                    CreateSession = true,
+                    Filters = new List<FilterOption> { new(FilterField.StringIndex1, OnlineVersion, FilterOperation.Equal) }
+                },
+                new SessionOptions
+                {
+                    MaxPlayers = maxPlayers,
+                    SessionProperties = new Dictionary<string, SessionProperty>
+                    {
+                        ["version"] = new(OnlineVersion, VisibilityPropertyOptions.Public, PropertyIndex.String1)
+                    }
+                }.WithDistributedAuthorityNetwork());
             return this != null && await WaitForRefereeAsync();
         }
 
