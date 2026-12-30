@@ -22,10 +22,12 @@ namespace SnowRoyale
         [SerializeField] float cell = 2f;
         [SerializeField] float highest = 1f;
 
+        static readonly int PictureId = Shader.PropertyToID("_GroundHeights"), PictureSizeId = Shader.PropertyToID("_GroundHeightsSize");
         [AutoStaticsCleanup] static GroundMap current;
 
         float[] grid;
         byte[] frozen;
+        Texture2D picture;
 
         void Awake()
         {
@@ -35,10 +37,20 @@ namespace SnowRoyale
                 grid[i] = (bytes[i * 2] | bytes[i * 2 + 1] << 8) / 65535f * highest;
             if (ice != null) frozen = ice.bytes;
             current = this;
+
+            // The mist lies on the hills, so the graphics chip needs the heights too.
+            picture = new Texture2D(size, size, TextureFormat.RHalf, false, true) { name = "Heights", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+            var half = new ushort[grid.Length];
+            for (int i = 0; i < grid.Length; i++) half[i] = Mathf.FloatToHalf(grid[i]);
+            picture.SetPixelData(half, 0);
+            picture.Apply(false, true);
+            Shader.SetGlobalTexture(PictureId, picture);
+            Shader.SetGlobalVector(PictureSizeId, new Vector4(size, cell, 0f, 0f));
         }
 
         void OnDestroy()
         {
+            Destroy(picture);
             if (current == this) current = null;
         }
 

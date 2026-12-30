@@ -7,7 +7,8 @@ namespace SnowRoyale
     /// <summary>Every sound in the game. The files are made by SoundBuilder, one for each name.</summary>
     public enum Sound
     {
-        Pistol, Rifle, Sniper, Launcher, Boom, StepA, StepB, StepC, StepIce, Hit, Hurt, Reload, Ready, PickUp, Win, Lose, Wind, Howl, Lock, Unlock, Rumble, Roll
+        Pistol, Rifle, Sniper, Launcher, Boom, StepA, StepB, StepC, StepIce, Hit, Hurt, MagOut, MagIn, PickUp, Win, Lose, Wind, Howl, Lock, Unlock, Rumble, Roll,
+        Final, Shatter, Chip, Bolt
     }
 
     /// <summary>
@@ -36,12 +37,17 @@ namespace SnowRoyale
                 float half = Mathf.Sin(Mathf.PI * a.time / a.clip.length);
                 a.volume = volume * half * half;
                 b.volume = volume * (1f - half * half);
-                a.pitch = b.pitch = pitch;
+                a.pitch = b.pitch = pitch * (current == null ? 1f : current.slow);
             }
         }
 
         readonly AudioSource[] voices = new AudioSource[Voices];
         readonly float[] startedAt = new float[Voices];
+        /// <summary>The normal pitch of what each player plays. Zero for sounds that slow motion leaves alone.</summary>
+        readonly float[] pitches = new float[Voices];
+        /// <summary>1 normally, lower while time runs slowly.</summary>
+        float slow = 1f;
+        float chipAt;
         Loop breeze, howl, rumble;
         Vector3 ears;
         float hurtAt, hitAt;
@@ -148,6 +154,35 @@ namespace SnowRoyale
             current.Play(Sound.Hurt, at, 0.6f, 60f, 1f);
         }
 
+        /// <summary>Makes everything sound deep and long while time runs slowly.</summary>
+        /// <param name="speed">1 is normal speed.</param>
+        public static void SlowDown(float speed)
+        {
+            if (current == null) return;
+            current.slow = speed >= 1f ? 1f : Mathf.Lerp(0.4f, 1f, speed);
+            for (int i = 0; i < Voices; i++)
+                if (current.pitches[i] > 0f) current.voices[i].pitch = current.pitches[i] * current.slow;
+        }
+
+        /// <summary>A bullet knocks a bit off an ice crate.</summary>
+        public static void Chip(Vector3 at)
+        {
+            if (current == null || Time.unscaledTime < current.chipAt) return;
+            current.chipAt = Time.unscaledTime + 0.05f;
+            current.Play(Sound.Chip, at, 0.4f, 30f, 1f);
+        }
+
+        public static void Shatter(Vector3 at)
+        {
+            if (current != null) current.Play(Sound.Shatter, at, 0.75f, 45f, 1f);
+        }
+
+        /// <summary>One of the sounds of a reload.</summary>
+        public static void Handle(Sound sound, Vector3 at, bool mine)
+        {
+            if (current != null) current.Play(sound, at, mine ? 0.45f : 0.3f, mine ? 100f : 16f, 1f);
+        }
+
         /// <summary>For things that only happen to the player: guns, winning and losing.</summary>
         public static void Note(Sound sound, float volume = 0.5f)
         {
@@ -174,7 +209,9 @@ namespace SnowRoyale
             voice.volume = volume;
             voice.panStereo = Mathf.Clamp(x / SideWidth, -0.8f, 0.8f);
             // Never exactly the same twice, except for music.
-            voice.pitch = sound >= Sound.PickUp && sound != Sound.Roll ? pitch : pitch * Random.Range(0.94f, 1.06f);
+            bool music = sound >= Sound.PickUp && sound < Sound.Roll || sound == Sound.Final;
+            pitches[best] = music ? 0f : pitch * Random.Range(0.94f, 1.06f);
+            voice.pitch = music ? pitch : pitches[best] * slow;
             voice.Play();
         }
     }

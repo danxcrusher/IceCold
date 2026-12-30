@@ -7,7 +7,7 @@ using Random = UnityEngine.Random;
 
 namespace SnowRoyale
 {
-    public enum MatchState { Ready, Countdown, Running, Won, Lost, Disconnected }
+    public enum MatchState { Ready, Countdown, Running, Finale, Won, Lost, Disconnected }
 
     /// <summary>Owns the match: spawns everyone, updates each system in a fixed order, and decides who wins.</summary>
     public sealed class MatchManager : MonoBehaviour
@@ -36,6 +36,7 @@ namespace SnowRoyale
         [SerializeField] AimAssist assist;
         [SerializeField] Hud hud;
         [SerializeField] OnlineSession online;
+        [SerializeField] Breakables breakables;
 
         readonly List<Combatant> fighters = new List<Combatant>(64);
         readonly List<BotBrain> brains = new List<BotBrain>(64);
@@ -71,6 +72,13 @@ namespace SnowRoyale
         public LootSystem Loot => loot;
         public Storm Storm => storm;
         public CameraRig CameraRig => cameraRig;
+        public Breakables Breakables => breakables;
+        /// <summary>The last knockout of the match in slow motion.</summary>
+        public FinalKill Final => final;
+        readonly FinalKill final = new FinalKill();
+        /// <summary>The spot everything is about: the player, or whoever falls last.</summary>
+        public Vector3 Watched => State == MatchState.Finale && final.Victim != null ? final.Victim.BodyPosition
+            : Player != null ? Player.Position : Vector3.zero;
 
         void Start()
         {
@@ -79,11 +87,15 @@ namespace SnowRoyale
 
             bullets.Init(this);
             grenades.Init(this);
+            breakables.Init(this);
             assist.Init(this);
             controls.Init(assist);
             BuildOfflineWorld();
             hud.Init(this);
         }
+
+        // The speed of time belongs to the whole game and not to this scene, so it must never stay slow.
+        void OnDestroy() => final.End();
 
         /// <summary>One player and bots, all on this device.</summary>
         void BuildOfflineWorld()
@@ -163,9 +175,14 @@ namespace SnowRoyale
             float dt = Mathf.Min(Time.deltaTime, 0.1f);
             // Bots keep fighting after the player is out, but the world holds still before the start and after a win.
             if (onlineStart > 0.0) TickOnline();
-            if (Player != null && (State == MatchState.Running || State == MatchState.Lost)) Simulate(dt);
+            if (Player != null && (State == MatchState.Running || State == MatchState.Finale || State == MatchState.Lost)) Simulate(dt);
 
-            if (Player != null && Player.IsAlive) cameraRig.Follow(Player, dt);
+            if (State == MatchState.Finale)
+            {
+                cameraRig.Watch(Watched, Time.unscaledDeltaTime);
+                if (final.Tick(Time.unscaledDeltaTime)) SetState(final.Result);
+            }
+            else if (Player != null && Player.IsAlive) cameraRig.Follow(Player, dt);
             else cameraRig.Settle(dt);
             hud.Tick();
         }
@@ -202,13 +219,25 @@ namespace SnowRoyale
         public void Eliminate(Combatant victim, Combatant attacker, int place)
         {
             if (!victim.IsAlive) return;
-            victim.Remove();
+            // The knockout that decides the match, as long as this player had a part in it.
+            bool last = State == MatchState.Running && AliveCount == 2 && Player != null && (victim == Player || Player.IsAlive);
+            victim.Remove(attacker, last);
             AliveCount--;
             if (attacker != null && attacker != victim) attacker.Kills++;
             if (!victim.IsOnline && victim.Weapon.weaponClass != WeaponClass.Pistol) loot.Drop(victim.Weapon, victim.Position);
             hud.ShowElimination(victim, attacker);
 
             if (State != MatchState.Running) return;
+            if (last && final.Begin(victim, victim == Player ? MatchState.Lost : MatchState.Won))
+            {
+                Placement = victim == Player ? place : 1;
+                Vector3 way = attacker != null ? (victim.Position - attacker.Position).normalized : Vector3.up;
+                Flashes.Impact(victim.Position + Vector3.up * 1.15f, way);
+                SnowSpray.Burst(victim.Position + Vector3.up * 1.1f, way * 2f, 30);
+                cameraRig.Shake(0.5f);
+                SetState(MatchState.Finale);
+                return;
+            }
             if (victim == Player)
             {
                 Placement = place;
@@ -387,13 +416,14 @@ namespace SnowRoyale
         public void Shoot(Combatant shooter, Vector3 origin, Vector3 aim, float distance, WeaponData weapon, int seed)
         {
             Sounds.Shot(weapon, origin, shooter == Player);
+            Flashes.Shot(shooter.Muzzle(aim, weapon), aim, weapon);
             if (weapon.Explodes) grenades.Launch(shooter, origin, aim, distance, weapon);
             else bullets.FireShot(shooter, origin, aim, weapon, seed);
         }
 
         public void ShowShot(Combatant shooter, Vector2 origin, Vector2 aim, WeaponClass weaponClass, int seed)
         {
-            if (State != MatchState.Running && State != MatchState.Lost) return;
+            if (State != MatchState.Running && State != MatchState.Finale && State != MatchState.Lost) return;
             if (!fighters.Contains(shooter)) return;
             WeaponData weapon = WeaponOf(weaponClass);
             float distance = aim.magnitude;

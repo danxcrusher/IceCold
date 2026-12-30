@@ -58,7 +58,7 @@ namespace SnowRoyale
 
             Transform view = match.CameraRig.View.transform;
             Vector3 eye = view.position, down = view.forward;
-            eye += down * ((eye.y - me.Position.y) / Mathf.Max(0.1f, -down.y));
+            eye += down * ((eye.y - match.Watched.y) / Mathf.Max(0.1f, -down.y));
 
             Vector3 away = me.Position - storm.Center;
             away.y = 0f;

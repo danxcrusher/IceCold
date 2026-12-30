@@ -37,6 +37,7 @@ namespace SnowRoyale
         int shownStorm = -1;
         string shownStatus;
         float feedUntil;
+        CanvasGroup cover;
 
         public void Init(MatchManager owner)
         {
@@ -63,6 +64,9 @@ namespace SnowRoyale
             if (state == MatchState.Countdown || state == MatchState.Running) feedText.text = string.Empty;
             bool over = state == MatchState.Won || state == MatchState.Lost || state == MatchState.Disconnected;
             endPanel.SetActive(over);
+            // Nothing covers the picture while the last knockout is shown.
+            if (cover == null) cover = safeArea.gameObject.AddComponent<CanvasGroup>();
+            cover.alpha = state == MatchState.Finale ? 0f : 1f;
             if (!over) return;
             if (state == MatchState.Disconnected)
             {

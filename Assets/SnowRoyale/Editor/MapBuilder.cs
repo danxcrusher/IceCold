@@ -21,7 +21,7 @@ namespace SnowRoyale.EditorTools
         const string ScenePath = "Assets/SnowRoyale/Scenes/Arena.unity";
 
         /// <summary>540 metres across: 90 seconds at a yeti's 6 metres a second.</summary>
-        const float MapHalf = 270f;
+        internal const float MapHalf = 270f;
         const float Around = 300f;
         const float Cell = 2f;
         /// <summary>The layer for everything that lies flat on the ground. The ice does not mirror it.</summary>
@@ -524,6 +524,20 @@ namespace SnowRoyale.EditorTools
 
         // ---------- Scene ----------
 
+        /// <summary>Places only the trees, bushes, rocks and crates again. The rest of the map stays as it is.</summary>
+        [MenuItem("SnowRoyale/Place Scenery")]
+        public static void PlaceScenery()
+        {
+            LoadLand();
+            Transform map = GameObject.Find("Map").transform;
+            Transform scenery = map.Find("Scenery"), shadows = map.Find("Shadows");
+            // Only what is inside goes. The light still has to know the shadows, so that object itself has to stay.
+            foreach (Transform old in new[] { scenery, shadows })
+                while (old.childCount > 0) Object.DestroyImmediate(old.GetChild(0).gameObject);
+            new MapScenery(Height, Slope, Ice, Rock, MapHalf, Valley, Made).Place(scenery, shadows);
+            EditorSceneManager.MarkSceneDirty(map.gameObject.scene);
+        }
+
         /// <summary>Quick part: puts the saved ground in the scene and scatters trees, rocks and crates on it.</summary>
         public static void PlaceInScene()
         {
@@ -653,7 +667,7 @@ namespace SnowRoyale.EditorTools
 
         static float Highest() => float.Parse(File.ReadAllText($"{Made}/Highest.txt"), System.Globalization.CultureInfo.InvariantCulture);
 
-        static void LoadLand()
+        internal static void LoadLand()
         {
             byte[] bytes = File.ReadAllBytes($"{Made}/Heights.bytes");
             float highest = Highest();
@@ -680,7 +694,7 @@ namespace SnowRoyale.EditorTools
         static float Ice(float x, float z) => ice[Nearest(x, z)];
         static float Rock(float x, float z) => rock[Nearest(x, z)];
 
-        static float Height(float x, float z)
+        internal static float Height(float x, float z)
         {
             float gx = Mathf.Clamp((x + Around) / Cell, 0f, Size - 1.001f), gz = Mathf.Clamp((z + Around) / Cell, 0f, Size - 1.001f);
             int ix = (int)gx, iz = (int)gz, i = iz * Size + ix;

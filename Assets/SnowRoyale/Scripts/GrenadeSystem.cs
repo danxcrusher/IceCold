@@ -158,7 +158,9 @@ namespace SnowRoyale
         {
             ShowBlast(g.position, g.radius);
             Sounds.Boom(g.position);
+            Flashes.Blast(g.position, g.radius);
             if (!g.real) return;
+            match.Breakables.Blast(g.position, g.radius, g.damage);
 
             Vector3 center = g.position + Vector3.up * 0.6f;
             var fighters = match.Fighters;

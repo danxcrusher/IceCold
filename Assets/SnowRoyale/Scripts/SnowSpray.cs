@@ -51,15 +51,21 @@ namespace SnowRoyale
             if (current != null) current.Throw(at, forward * -1.6f, 5, 1.8f, 0.13f);
         }
 
-        void Throw(Vector3 at, Vector3 way, int count, float up, float size)
+        /// <summary>A whole crate bursts, or a tree is shaken.</summary>
+        public static void Burst(Vector3 at, Vector3 way, int count)
+        {
+            if (current != null) current.Throw(at, way, count, 3.2f, 0.2f, 0.6f);
+        }
+
+        void Throw(Vector3 at, Vector3 way, int count, float up, float size, float wide = 0.08f)
         {
             for (int i = 0; i < count; i++)
             {
                 Vector3 side = Random.insideUnitSphere;
                 pieces.Emit(new ParticleSystem.EmitParams
                 {
-                    position = at + side * 0.08f,
-                    velocity = way * Random.Range(0.5f, 1.2f) + side * 0.8f + Vector3.up * (up * Random.Range(0.6f, 1.3f)),
+                    position = at + side * wide,
+                    velocity = way * Random.Range(0.5f, 1.2f) + side * (0.7f + wide * 3f) + Vector3.up * (up * Random.Range(0.6f, 1.3f)),
                     rotation3D = side * 180f,
                     startLifetime = Random.Range(0.25f, 0.5f),
                     startSize = size * Random.Range(0.6f, 1.4f),

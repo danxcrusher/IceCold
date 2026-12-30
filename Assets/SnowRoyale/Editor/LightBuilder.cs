@@ -17,7 +17,7 @@ namespace SnowRoyale.EditorTools
     {
         const string Folder = "Assets/SnowRoyale/Light/";
         const int SkySide = 128, Flakes = 420, Beams = 48;
-        static readonly Quaternion SunTurn = Quaternion.Euler(43f, -66f, 0f);
+        internal static readonly Quaternion SunTurn = Quaternion.Euler(43f, -66f, 0f);
 
         [MenuItem("SnowRoyale/Build Light")]
         public static void Build()
@@ -63,6 +63,22 @@ namespace SnowRoyale.EditorTools
             var volume = new GameObject("Colours").AddComponent<Volume>();
             volume.transform.SetParent(root.transform, false);
             volume.sharedProfile = Colours();
+            var drama = new GameObject("Last Knockout").AddComponent<Volume>();
+            drama.transform.SetParent(root.transform, false);
+            drama.sharedProfile = Drama();
+            drama.priority = 10f;
+            drama.weight = 0f;
+            drama.enabled = false;
+            Material haze = Paint("Mist");
+            haze.SetTexture("_Noise", clouds);
+            haze.SetTexture("_Clouds", clouds);
+            Renderer mist = Show("Mist", root.transform, Layers("MistLayers", 0.45f, 1.5f), haze);
+            Renderer moreMist = Show("More Mist", root.transform, Layers("MistMore", 0.95f, 2.2f), haze);
+            Glow(match);
+            // What shiny metal and ice mirror.
+            RenderSettings.defaultReflectionMode = DefaultReflectionMode.Custom;
+            RenderSettings.customReflectionTexture = sky;
+            RenderSettings.reflectionIntensity = 0.8f;
 
             Camera view = Object.FindAnyObjectByType<CameraRig>().GetComponent<Camera>();
             var mirror = root.AddComponent<IceMirror>();
@@ -78,6 +94,9 @@ namespace SnowRoyale.EditorTools
                 so.FindProperty("sun").objectReferenceValue = sun;
                 so.FindProperty("mirror").objectReferenceValue = mirror;
                 so.FindProperty("beams").objectReferenceValue = beams;
+                so.FindProperty("mist").objectReferenceValue = mist;
+                so.FindProperty("moreMist").objectReferenceValue = moreMist;
+                so.FindProperty("drama").objectReferenceValue = drama;
                 so.FindProperty("paintedShadows").objectReferenceValue = map.Find("Shadows").gameObject;
                 SerializedProperty numbers = so.FindProperty("skyLight");
                 numbers.arraySize = light.Length;
@@ -208,37 +227,149 @@ namespace SnowRoyale.EditorTools
             return look;
         }
 
+        // ---------- Mist and glowing things ----------
+
+        /// <summary>Flat sheets above each other. The shader lays them on the hills around the camera.</summary>
+        static Mesh Layers(string name, params float[] heights)
+        {
+            const int wide = 27, deep = 21;
+            var points = new List<Vector3>();
+            var triangles = new List<int>();
+            foreach (float height in heights)
+            {
+                int first = points.Count;
+                for (int z = 0; z <= deep; z++)
+                    for (int x = 0; x <= wide; x++) points.Add(new Vector3(x - wide / 2, height, z - deep / 2));
+                for (int z = 0; z < deep; z++)
+                    for (int x = 0; x < wide; x++)
+                    {
+                        int a = first + z * (wide + 1) + x, c = a + wide + 1;
+                        triangles.AddRange(new[] { a, c, c + 1, a, c + 1, a + 1 });
+                    }
+            }
+            var mesh = new Mesh { name = name };
+            mesh.SetVertices(points);
+            mesh.SetTriangles(triangles, 0);
+            mesh.bounds = new Bounds(Vector3.zero, Vector3.one * 2000f);
+            string path = $"{Folder}{name}.asset";
+            AssetDatabase.DeleteAsset(path);
+            AssetDatabase.CreateAsset(mesh, path);
+            return mesh;
+        }
+
+        /// <summary>Bullets, grenades and the rings under guns shine brighter than white, and shots flash.</summary>
+        static void Glow(MatchManager match)
+        {
+            const string prefabs = "Assets/SnowRoyale/Prefabs/";
+            var palette = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/SnowRoyale/Art/Palette.png");
+            Shining(prefabs + "Bullet.prefab", "Bullet", Shine("BulletGlow", palette, new Color(3.2f, 2.6f, 2.2f)));
+            Shining(prefabs + "Grenade.prefab", "Grenade", Shine("GrenadeGlow", palette, new Color(2.4f, 1.8f, 1.8f)));
+            Shining(prefabs + "Pickup.prefab", "Glow", Shine("RingGlow", palette, new Color(0.45f, 0.95f, 1.5f)));
+
+            Transform old = match.transform.Find("Flashes");
+            if (old != null) Object.DestroyImmediate(old.gameObject);
+            var flashes = new GameObject("Flashes");
+            flashes.transform.SetParent(match.transform, false);
+            Material flame = Paint("Glow");
+            Set(flashes.AddComponent<Flashes>(), so => so.FindProperty("glow").objectReferenceValue = flame);
+        }
+
+        static Material Shine(string name, Texture2D picture, Color bright)
+        {
+            string path = $"{Folder}{name}.mat";
+            var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (material == null)
+            {
+                material = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+                AssetDatabase.CreateAsset(material, path);
+            }
+            material.SetTexture("_BaseMap", picture);
+            material.SetColor("_BaseColor", bright);
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+
+        static void Shining(string path, string part, Material material)
+        {
+            GameObject root = PrefabUtility.LoadPrefabContents(path);
+            root.GetComponentsInChildren<MeshRenderer>(true).First(r => r.name == part).sharedMaterial = material;
+            PrefabUtility.SaveAsPrefabAsset(root, path);
+            PrefabUtility.UnloadPrefabContents(root);
+        }
+
         // ---------- Colours ----------
 
-        /// <summary>Colour grading: blue shadows, warm sunlight, and a little more colour and contrast.</summary>
-        static VolumeProfile Colours()
+        /// <summary>For the slow motion of the last knockout: dark corners, colours that part at the rim, and a stronger glow.</summary>
+        static VolumeProfile Drama()
         {
-            string path = Folder + "Colours.asset";
+            VolumeProfile profile = NewProfile("LastKnockout");
+            var corners = Add<Vignette>(profile);
+            corners.color.Override(new Color(0.02f, 0.05f, 0.14f));
+            corners.intensity.Override(0.42f);
+            corners.smoothness.Override(0.45f);
+            Add<ChromaticAberration>(profile).intensity.Override(0.3f);
+            var colour = Add<ColorAdjustments>(profile);
+            colour.postExposure.Override(0.45f);
+            colour.contrast.Override(20f);
+            colour.saturation.Override(-4f);
+            Add<Bloom>(profile).intensity.Override(0.65f);
+            return Finish(profile);
+        }
+
+        static VolumeProfile NewProfile(string name)
+        {
+            string path = $"{Folder}{name}.asset";
             AssetDatabase.DeleteAsset(path);
             var profile = ScriptableObject.CreateInstance<VolumeProfile>();
             AssetDatabase.CreateAsset(profile, path);
-            T Add<T>() where T : VolumeComponent
-            {
-                T part = profile.Add<T>();
-                part.name = typeof(T).Name;
-                AssetDatabase.AddObjectToAsset(part, profile);
-                return part;
-            }
-            var colour = Add<ColorAdjustments>();
-            colour.postExposure.Override(0f);
-            colour.contrast.Override(14f);
-            colour.saturation.Override(12f);
-            var split = Add<SplitToning>();
-            split.shadows.Override(new Color(0.36f, 0.47f, 0.66f));
-            split.highlights.Override(new Color(0.58f, 0.52f, 0.42f));
-            split.balance.Override(-10f);
-            var corners = Add<Vignette>();
-            corners.color.Override(new Color(0.08f, 0.14f, 0.28f));
-            corners.intensity.Override(0.2f);
-            corners.smoothness.Override(0.5f);
+            return profile;
+        }
+
+        static T Add<T>(VolumeProfile profile) where T : VolumeComponent
+        {
+            T part = profile.Add<T>();
+            part.name = typeof(T).Name;
+            AssetDatabase.AddObjectToAsset(part, profile);
+            return part;
+        }
+
+        static VolumeProfile Finish(VolumeProfile profile)
+        {
             EditorUtility.SetDirty(profile);
             AssetDatabase.SaveAssets();
             return profile;
+        }
+
+        /// <summary>
+        /// The film look: ACES keeps colour in very bright things instead of cutting them off at white, and the glow
+        /// (bloom) only begins above white. On top blue shadows, warm sunlight, and a little more colour and contrast.
+        /// </summary>
+        static VolumeProfile Colours()
+        {
+            VolumeProfile profile = NewProfile("Colours");
+            Add<Tonemapping>(profile).mode.Override(TonemappingMode.ACES);
+            var bloom = Add<Bloom>(profile);
+            bloom.threshold.Override(1.25f);
+            bloom.intensity.Override(0.55f);
+            bloom.scatter.Override(0.6f);
+            bloom.clamp.Override(8f);
+            bloom.downscale.Override(BloomDownscaleMode.Quarter);
+            bloom.maxIterations.Override(4);
+            bloom.highQualityFiltering.Override(false);
+            var colour = Add<ColorAdjustments>(profile);
+            // ACES makes the middle darker, so give that light back.
+            colour.postExposure.Override(0.75f);
+            colour.contrast.Override(8f);
+            colour.saturation.Override(12f);
+            var split = Add<SplitToning>(profile);
+            split.shadows.Override(new Color(0.36f, 0.47f, 0.66f));
+            split.highlights.Override(new Color(0.58f, 0.52f, 0.42f));
+            split.balance.Override(-10f);
+            var corners = Add<Vignette>(profile);
+            corners.color.Override(new Color(0.08f, 0.14f, 0.28f));
+            corners.intensity.Override(0.2f);
+            corners.smoothness.Override(0.5f);
+            return Finish(profile);
         }
 
         // ---------- Strong devices ----------
@@ -257,7 +388,7 @@ namespace SnowRoyale.EditorTools
                 so.FindProperty("m_ShadowCascadeCount").intValue = 1;
                 so.FindProperty("m_AdditionalLightsRenderingMode").intValue = 0;
                 so.FindProperty("m_AdditionalLightShadowsSupported").boolValue = false;
-                so.FindProperty("m_SupportsHDR").boolValue = false;
+                so.FindProperty("m_SupportsHDR").boolValue = true;
                 so.FindProperty("m_RequireOpaqueTexture").boolValue = false;
                 so.FindProperty("m_RequireDepthTexture").boolValue = false;
                 so.FindProperty("m_MSAA").intValue = 1;
@@ -266,6 +397,8 @@ namespace SnowRoyale.EditorTools
                 list.arraySize = 2;
                 list.GetArrayElementAtIndex(1).objectReferenceValue = AssetDatabase.LoadMainAssetAtPath("Assets/Settings/Mobile_Renderer.asset");
             });
+            // SnowLight decides for each device whether the camera really uses it.
+            Set(AssetDatabase.LoadMainAssetAtPath("Assets/Settings/Mobile_RPAsset.asset"), so => so.FindProperty("m_SupportsHDR").boolValue = true);
             Set(AssetDatabase.LoadMainAssetAtPath("Assets/Settings/PC_Renderer.asset"), so => so.FindProperty("m_RenderingMode").intValue = 0);
             foreach (ScreenSpaceAmbientOcclusion corners in AssetDatabase.LoadAllAssetsAtPath("Assets/Settings/PC_Renderer.asset").OfType<ScreenSpaceAmbientOcclusion>())
                 Set(corners, so =>

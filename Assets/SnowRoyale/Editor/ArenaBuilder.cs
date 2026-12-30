@@ -225,20 +225,11 @@ namespace SnowRoyale.EditorTools
                 .Cylinder(Vector3.zero, 1.25f, 0.8f, 1.3f, 6, Rock)
                 .Cylinder(new Vector3(0f, 1.3f, 0f), 0.84f, 0.45f, 0.3f, 6, Snow)
                 .NextSubmesh().Disc(new Vector3(0.2f, 0.03f, -0.15f), 1.6f, 12, Snow));
-            Mesh crate = SaveMesh("Crate", new LowPolyMesh()
-                .Box(new Vector3(0f, 0.75f, 0f), new Vector3(1.5f, 1.5f, 1.5f), Wood)
-                .Box(new Vector3(0f, 1.56f, 0f), new Vector3(1.56f, 0.14f, 1.56f), Snow)
-                .NextSubmesh().Disc(new Vector3(0.15f, 0.03f, -0.15f), 1.25f, 12, Snow));
 
             GameObject rockPrefab = SceneryPrefab("Rock", rock, lit, shadow, go =>
             {
                 var c = go.AddComponent<CapsuleCollider>();
                 c.radius = 1.1f; c.height = 4f; c.center = new Vector3(0f, 1f, 0f);
-            });
-            GameObject cratePrefab = SceneryPrefab("Crate", crate, lit, shadow, go =>
-            {
-                var c = go.AddComponent<BoxCollider>();
-                c.size = new Vector3(1.5f, 3f, 1.5f); c.center = new Vector3(0f, 1.5f, 0f);
             });
 
             // A fixed seed gives everyone the same map.
@@ -246,7 +237,7 @@ namespace SnowRoyale.EditorTools
             var taken = new List<Vector3>();
             var parent = new GameObject("Scenery").transform;
             Scatter(rockPrefab, 80, 4f, 0.8f, 1.25f, random, taken, parent);
-            Scatter(cratePrefab, 70, 3.2f, 1f, 1f, random, taken, parent);
+            Scatter(CrateBuilder.Crates[0], 70, 3.2f, 1f, 1f, random, taken, parent);
         }
 
         static void Scatter(GameObject prefab, int count, float spacing, float minScale, float maxScale,

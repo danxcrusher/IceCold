@@ -144,7 +144,12 @@ namespace SnowRoyale
                     if (Vector3.Dot(next - from, path) <= 0f) break;
                     continue;
                 }
-                if (victim == null) { SnowSpray.Hit(hit.point, b.direction); return false; }
+                if (victim == null)
+                {
+                    SnowSpray.Hit(hit.point, b.direction);
+                    match.Breakables.Hit(hit.collider, b.damage, hit.point, b.direction, b.real);
+                    return false;
+                }
                 if (b.real) victim.Hit(b.damage, b.owner, b.direction * b.knockback);
                 return false;
             }

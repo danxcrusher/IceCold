@@ -11,7 +11,6 @@ namespace SnowRoyale.EditorTools
     sealed class MapScenery
     {
         const string Prefabs = "Assets/SnowRoyale/Prefabs/";
-        const int ShadowSquares = 9, Around = 12;
 
         readonly Func<float, float, float> height, slope, ice, rock;
         readonly float half;
@@ -20,7 +19,6 @@ namespace SnowRoyale.EditorTools
         readonly System.Random random = new System.Random(2026);
         /// <summary>Taken spots, sorted into squares of 8 metres so looking for a free one is quick.</summary>
         readonly Dictionary<Vector2Int, List<Vector3>> taken = new();
-        readonly List<(Vector3 at, float radius)> shadows = new();
 
         public MapScenery(Func<float, float, float> height, Func<float, float, float> slope, Func<float, float, float> ice,
             Func<float, float, float> rock, float half, Vector2 valley, string made)
@@ -52,21 +50,26 @@ namespace SnowRoyale.EditorTools
             float Hills(Vector2 p) => Woods(p) * Mathf.Clamp01(((p - valley).magnitude - 90f) / 60f);
 
             GameObject Own(string name) => AssetDatabase.LoadAssetAtPath<GameObject>($"{Prefabs}{name}.prefab");
-            foreach (string name in new[] { "Rock", "Crate" }) MakeCover($"{Prefabs}{name}.prefab");
-            Scatter(Own("Rock"), 210, 5f, 0.8f, 1.5f, 1.55f, 0.75f, p => Open(p) + rock(p.x, p.y), Group("Rocks"));
-            Scatter(Own("Crate"), 190, 6f, 1f, 1f, 1.2f, 0.3f, Open, Group("Crates"));
+            MakeCover($"{Prefabs}Rock.prefab", made);
+            Scatter(Own("Rock"), 210, 5f, 0.8f, 1.5f, 0.75f, p => Open(p) + rock(p.x, p.y), Group("Rocks"));
+            GameObject[] crates = CrateBuilder.Crates;
+            Scatter(crates[0], 190, 6f, 1f, 1f, 0.3f, Open, Group("Crates"), crates[1]);
             // One tree in many sizes, all turned differently. Real trees are taller, but they would hide the fighters.
             GameObject tree = Plant("SnowTree", TreeBuilder.Tree, 0.4f), bush = Plant("SnowBush", TreeBuilder.Bush, 0f);
             Transform trees = Group("Trees");
-            Scatter(tree, 560, 4f, 0.7f, 1.05f, 1.45f, 0.55f, Woods, trees);
-            Scatter(tree, 450, 4.3f, 0.95f, 1.35f, 1.45f, 0.6f, Hills, trees);
-            Scatter(tree, 60, 4.5f, 0.9f, 1.25f, 1.45f, 0.5f, Open, trees);
-            Scatter(bush, 90, 3f, 0.8f, 1.3f, 0.95f, 0.6f, Open, Group("Bushes"));
-            DrawShadows(shade);
+            Scatter(tree, 560, 4f, 0.7f, 1.05f, 0.55f, Woods, trees);
+            Scatter(tree, 450, 4.3f, 0.95f, 1.35f, 0.6f, Hills, trees);
+            Scatter(tree, 60, 4.5f, 0.9f, 1.25f, 0.5f, Open, trees);
+            Scatter(bush, 90, 3f, 0.8f, 1.3f, 0.6f, Open, Group("Bushes"));
+            // The newer trees come last, so everything above stays where it always was.
+            Scatter(NewTreeBuilder.Pine, 200, 4.3f, 0.8f, 1.2f, 0.55f, Woods, trees);
+            Transform twisty = Group("Twisty Trees");
+            foreach (GameObject kind in NewTreeBuilder.Twisty) Scatter(kind, 70, 6f, 0.9f, 1.15f, 0.22f, Open, twisty, leans: true);
+            ShadowBuilder.Lay(scenery, shade, height, half);
         }
 
-        void Scatter(GameObject prefab, int count, float spacing, float small, float big, float shadow, float steepest,
-            Func<Vector2, float> likes, Transform parent)
+        void Scatter(GameObject prefab, int count, float spacing, float small, float big, float steepest,
+            Func<Vector2, float> likes, Transform parent, GameObject everySecond = null, bool leans = false)
         {
             int placed = 0;
             for (int attempt = 0; attempt < count * 60 && placed < count; attempt++)
@@ -76,16 +79,22 @@ namespace SnowRoyale.EditorTools
                 float scale = Range(small, big);
                 var at = new Vector3(p.x, height(p.x, p.y), p.y);
                 Remember(p, spacing);
-                var made = (GameObject)PrefabUtility.InstantiatePrefab(prefab, parent);
+                var made = (GameObject)PrefabUtility.InstantiatePrefab(everySecond != null && placed % 2 == 1 ? everySecond : prefab, parent);
                 // Sink it a little, so no gap shows on the downhill side.
                 made.transform.SetPositionAndRotation(at + Vector3.down * (0.08f + slope(p.x, p.y) * 0.3f), Quaternion.Euler(0f, Range(0f, 360f), 0f));
+                if (leans)
+                {
+                    // It stands on a wide flat piece of snow, which has to lie on the hill.
+                    var up = new Vector3(height(p.x - 1f, p.y) - height(p.x + 1f, p.y), 2f, height(p.x, p.y - 1f) - height(p.x, p.y + 1f));
+                    made.transform.SetPositionAndRotation(at + Vector3.down * 0.3f, Quaternion.FromToRotation(Vector3.up, up) * made.transform.rotation);
+                }
+                if (everySecond != null) made.transform.rotation = CrateBuilder.ShowYeti(made.transform.rotation);
                 made.transform.localScale = Vector3.one * scale;
                 // Our own pieces carry a flat shadow that would cut into hills. It is drawn on the snow below instead.
                 var look = made.GetComponent<MeshRenderer>();
                 look.shadowCastingMode = ShadowCastingMode.On;
                 look.receiveShadows = true;
                 if (look.sharedMaterials.Length > 1) look.sharedMaterials = new[] { look.sharedMaterials[0] };
-                shadows.Add((at + new Vector3(0.2f, 0f, -0.18f) * scale, shadow * scale));
                 placed++;
             }
             if (placed < count) Debug.LogWarning($"SnowRoyale: only {placed} of {count} {prefab.name} fitted on the map.");
@@ -137,16 +146,16 @@ namespace SnowRoyale.EditorTools
             // Only things with a trunk are big enough to hide behind.
             if (trunk > 0f)
             {
-                MakeCover(path);
+                MakeCover(path, made);
                 // A white tree over a white yeti hides it even when see-through, so this one turns into green glass.
-                Material ghost = Ghost(TreeBuilder.Material);
+                Material ghost = Ghost(TreeBuilder.Material, made);
                 ghost.SetColor("_BaseColor", new Color(0.35f, 0.55f, 0.47f));
             }
             return AssetDatabase.LoadAssetAtPath<GameObject>(path);
         }
 
         /// <summary>Measures an object and gives it a see-through material, so it can fade when it covers the player.</summary>
-        void MakeCover(string path)
+        internal static void MakeCover(string path, string folder)
         {
             GameObject root = PrefabUtility.LoadPrefabContents(path);
             Mesh mesh = root.GetComponent<MeshFilter>().sharedMesh;
@@ -162,7 +171,7 @@ namespace SnowRoyale.EditorTools
             }
             if (!root.TryGetComponent(out Cover cover)) cover = root.AddComponent<Cover>();
             var so = new SerializedObject(cover);
-            so.FindProperty("ghost").objectReferenceValue = Ghost(root.GetComponent<MeshRenderer>().sharedMaterials[0]);
+            so.FindProperty("ghost").objectReferenceValue = Ghost(root.GetComponent<MeshRenderer>().sharedMaterials[0], folder);
             so.FindProperty("height").floatValue = tall;
             so.FindProperty("bottomRadius").floatValue = bottom;
             so.FindProperty("topRadius").floatValue = top;
@@ -171,9 +180,9 @@ namespace SnowRoyale.EditorTools
             PrefabUtility.UnloadPrefabContents(root);
         }
 
-        Material Ghost(Material solid)
+        static Material Ghost(Material solid, string folder)
         {
-            string path = $"{made}/{solid.name}Ghost.mat";
+            string path = $"{folder}/{solid.name}Ghost.mat";
             var ghost = AssetDatabase.LoadAssetAtPath<Material>(path);
             bool isNew = ghost == null;
             if (isNew) ghost = new Material(solid);
@@ -195,55 +204,6 @@ namespace SnowRoyale.EditorTools
             ghost.SetFloat("_QueueOffset", 50f);
             ghost.renderQueue = (int)RenderQueue.Transparent + 50;
             return ghost;
-        }
-
-        /// <summary>All shadows lie on the snow, joined into a few big pieces so they cost almost nothing to draw.</summary>
-        void DrawShadows(Transform parent)
-        {
-            string path = $"{made}/SceneryShadows.asset";
-            AssetDatabase.DeleteAsset(path);
-            var material = AssetDatabase.LoadAssetAtPath<Material>("Assets/SnowRoyale/Art/Shadow.mat");
-            var squares = new Dictionary<int, (List<Vector3> points, List<int> triangles)>();
-            foreach ((Vector3 at, float radius) in shadows)
-            {
-                int sx = Mathf.Clamp((int)((at.x + half) / (half * 2f) * ShadowSquares), 0, ShadowSquares - 1);
-                int sz = Mathf.Clamp((int)((at.z + half) / (half * 2f) * ShadowSquares), 0, ShadowSquares - 1);
-                if (!squares.TryGetValue(sz * ShadowSquares + sx, out var square))
-                    squares[sz * ShadowSquares + sx] = square = (new List<Vector3>(), new List<int>());
-                Vector3 Lay(float x, float z) => new Vector3(x, height(x, z) + 0.09f, z);
-                int first = square.points.Count;
-                square.points.Add(Lay(at.x, at.z));
-                for (int ring = 1; ring <= 2; ring++)
-                    for (int i = 0; i < Around; i++)
-                    {
-                        float a = i * Mathf.PI * 2f / Around;
-                        square.points.Add(Lay(at.x + Mathf.Cos(a) * radius * ring * 0.5f, at.z + Mathf.Sin(a) * radius * ring * 0.5f));
-                    }
-                for (int i = 0; i < Around; i++)
-                {
-                    int a = first + 1 + i, b = first + 1 + (i + 1) % Around, c = a + Around, d = b + Around;
-                    square.triangles.AddRange(new[] { first, b, a, a, b, c, b, d, c });
-                }
-            }
-            bool made1 = false;
-            foreach (var pair in squares)
-            {
-                var mesh = new Mesh { name = $"Shadows {pair.Key}" };
-                mesh.SetVertices(pair.Value.points);
-                mesh.SetTriangles(pair.Value.triangles, 0);
-                mesh.RecalculateNormals();
-                mesh.RecalculateBounds();
-                if (made1) AssetDatabase.AddObjectToAsset(mesh, path);
-                else AssetDatabase.CreateAsset(mesh, path);
-                made1 = true;
-                var go = new GameObject(mesh.name);
-                go.transform.SetParent(parent, false);
-                go.layer = MapBuilder.OnGround;
-                go.AddComponent<MeshFilter>().sharedMesh = mesh;
-                var look = go.AddComponent<MeshRenderer>();
-                look.sharedMaterial = material;
-                look.shadowCastingMode = ShadowCastingMode.Off;
-            }
         }
     }
 }

@@ -10,6 +10,9 @@ namespace SnowRoyale
         GrenadeLauncher = 8, BigLauncher = 9, FastRifle = 10, AssaultRifle = 11, HeavyRifle = 12
     }
 
+    /// <summary>How a gun is loaded again.</summary>
+    public enum ReloadKind { None, Magazine, Revolver, BreakOpen, Drum }
+
     /// <summary>Balance numbers for one gun. Edit the assets in Assets/SnowRoyale/Weapons to tune them.</summary>
     [CreateAssetMenu(menuName = "SnowRoyale/Weapon", fileName = "Weapon")]
     public sealed class WeaponData : ScriptableObject
@@ -33,6 +36,29 @@ namespace SnowRoyale
         public bool frontHandle;
         [Tooltip("Degrees the barrel points up while shooting. Launchers throw in a curve.")]
         [Range(0f, 45f)] public float aimUp;
+
+        [Header("Reload and barrel (made by ReloadBuilder)")]
+        public ReloadKind reload;
+        [Tooltip("The gun without its loose parts. Empty when nothing comes off.")]
+        public Mesh frame;
+        [Tooltip("What the free hand brings: a magazine, a handful of bullets or a grenade.")]
+        public Mesh part;
+        [Tooltip("Paint of the part. Empty means the same as the gun.")]
+        public Material partPaint;
+        [Tooltip("Where the hand holds the part when it is in the gun, and which way it comes out.")]
+        public Vector3 partAt, partWay;
+        [Tooltip("The part that opens, such as the barrel of a launcher.")]
+        public Mesh swing;
+        public Vector3 swingPivot, swingTurn, swingShift;
+        [Tooltip("An empty shell, and how many fall out.")]
+        public Mesh shell;
+        [Min(0)] public int shells;
+        [Tooltip("The handle that is pulled back at the end.")]
+        public Vector3 bolt;
+        [Tooltip("How the gun is turned while the hands work on it.")]
+        public Vector3 workTurn;
+        [Tooltip("The end of the barrel.")]
+        public Vector3 muzzle;
 
         [Header("Damage")]
         [Min(0f)] public float damage = 14f;

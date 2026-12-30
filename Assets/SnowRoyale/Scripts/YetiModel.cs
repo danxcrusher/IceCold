@@ -7,7 +7,7 @@ namespace SnowRoyale
     /// It only watches the fighter's position, so it works the same for you, bots and other players online.
     /// </summary>
     [RequireComponent(typeof(Animator))]
-    public sealed class YetiModel : MonoBehaviour
+    public sealed partial class YetiModel : MonoBehaviour
     {
         const float FallSeconds = 1.6f;
         const float StayRaised = 1.2f, PistolStaysRaised = 0.6f;
@@ -84,8 +84,15 @@ namespace SnowRoyale
         public DodgeRoll Roll { get; set; }
         bool IsRolling => Roll != null && Roll.Active;
 
+        Ragdoll fallen;
+
+        /// <summary>True while the body falls or lies in the snow by itself, moved by physics.</summary>
+        public bool IsFalling => fallen.Active;
+        public Vector3 BodyMiddle => fallen.Middle;
+
         void Awake()
         {
+            fallen = new Ragdoll(transform, transform.Find("Armature"));
             animator = GetComponent<Animator>();
             look = GetComponentInChildren<Renderer>();
             facing = transform.parent;
@@ -109,7 +116,12 @@ namespace SnowRoyale
         // Hand, forearm, upper arm, shoulder, chest.
         static Transform Chest(Transform hand) => hand.parent.parent.parent.parent;
 
-        public void Hold(WeaponData weapon) => held = weapon;
+        public void Hold(WeaponData weapon)
+        {
+            // Changing the gun ends a reload. The new gun brings its own bullets.
+            EndReload();
+            held = weapon;
+        }
 
         /// <summary>Brings the gun up to shoot. It sinks again a moment after the last call.</summary>
         public void RaiseGun() => raisedUntil = Time.time + (held != null && held.pistol ? PistolStaysRaised : StayRaised);
@@ -122,10 +134,23 @@ namespace SnowRoyale
             RaiseGun();
         }
 
-        /// <summary>Plays the knockout, then hides the body.</summary>
-        public void KnockOut()
+        /// <summary>
+        /// Lets the body fall, then hides it. Physics does it for the few that you see. The others, and any more than a
+        /// small phone can handle, play the old falling animation.
+        /// </summary>
+        /// <param name="mustSee">The knockout that ends the match always gets a real fall.</param>
+        public void KnockOut(Vector3 speed, Vector3 blow, bool mustSee)
         {
+            EndReload();
             down = true;
+            if ((mustSee || look.isVisible && LooseThings.IsSeen(facing.position)) && LooseThings.TakeBody(mustSee))
+            {
+                animator.enabled = false;
+                // The bones leave the place where the fighter stood, so measure anew what is on the screen.
+                if (look is SkinnedMeshRenderer skin) skin.updateWhenOffscreen = true;
+                fallen.Begin(speed, blow);
+                return;
+            }
             fallLeft = FallSeconds;
             transform.localRotation = Quaternion.identity;
             transform.localPosition = Vector3.zero;
@@ -135,6 +160,13 @@ namespace SnowRoyale
 
         void Update()
         {
+            if (down && fallen.Active)
+            {
+                if (fallen.Tick(Time.deltaTime)) return;
+                LooseThings.ReturnBody();
+                facing.gameObject.SetActive(false);
+                return;
+            }
             if (down)
             {
                 fallLeft -= Time.deltaTime;
@@ -144,6 +176,7 @@ namespace SnowRoyale
 
             float dt = Time.deltaTime;
             if (dt <= 0f) return;
+            TickReload(dt);
             Vector3 moved = (facing.position - lastPosition) / dt;
             lastPosition = facing.position;
             moved.y = 0f;
@@ -183,7 +216,13 @@ namespace SnowRoyale
             if (shadow != null)
             {
                 if (shadow.gameObject.activeSelf == SnowLight.RealShadows) shadow.gameObject.SetActive(!SnowLight.RealShadows);
-                shadow.rotation = Quaternion.FromToRotation(Vector3.up, GroundMap.Normal(facing.position));
+                Vector3 under = fallen.Active ? fallen.Middle : facing.position;
+                if (fallen.Active) shadow.position = GroundMap.OnGround(under, 0.05f);
+                // It has the yeti's own shape, and forward is the way the sunlight goes.
+                shadow.rotation = Quaternion.FromToRotation(Vector3.up, GroundMap.Normal(under)) * SnowLight.ShadowTurn;
+                // The lower the body, the shorter its shadow.
+                float tall = fallen.Active ? Mathf.Clamp((under.y - GroundMap.Height(under)) / 0.95f, 0.45f, 1f) : 1f;
+                shadow.localScale = new Vector3(Mathf.Lerp(1.5f, 1f, tall), 1f, tall);
             }
             if (down) return;
             spine.rotation = Quaternion.AngleAxis(-legYaw, Vector3.up) * spine.rotation;
@@ -194,7 +233,8 @@ namespace SnowRoyale
             float up = Mathf.SmoothStep(0f, 1f, raised);
             if (held != null && held.pistol) HoldPistol(up);
             else if (held != null) HoldAtShoulder(up);
-            if (held != null && held.shouldered) LeanOnStock(up);
+            if (held != null && held.shouldered) LeanOnStock(IsReloading ? up * 0.3f : up);
+            WorkOnGun();
 
             if (IsRolling)
             {
@@ -379,9 +419,11 @@ namespace SnowRoyale
         {
             Quaternion body = facing.rotation;
             Vector3 chest = (leftHand.parent.parent.position + rightHand.parent.parent.position) * 0.5f;
-            Quaternion turn = body * Quaternion.Euler(-14f * kick, 0f, 0f);
+            Quaternion turn = body * Quaternion.Euler(-14f * kick, 0f, 0f) * WorkTurn;
             gun.rotation = turn;
-            gun.position = chest + body * (pistolReach + Vector3.back * (0.08f * kick));
+            // Closer to the body while the hands work on it.
+            float close = IsReloading ? Mathf.SmoothStep(0f, 1f, reload / 0.14f) * (1f - Mathf.SmoothStep(0f, 1f, (reload - 0.86f) / 0.14f)) : 0f;
+            gun.position = chest + body * (pistolReach + Vector3.back * (0.08f * kick) + new Vector3(0f, -0.1f, -0.2f) * close);
 
             Vector3 right = turn * Vector3.right, front = turn * Vector3.forward - turn * Vector3.up * 0.35f;
             Reach(rightHand, gun.position, turn * GripTurn, body * new Vector3(0.7f, -1f, 0f));
@@ -397,7 +439,7 @@ namespace SnowRoyale
         void HoldAtShoulder(float up)
         {
             Quaternion body = facing.rotation;
-            Quaternion turn = body * Quaternion.Slerp(Quaternion.Euler(carryTurn), Quaternion.identity, up) * Quaternion.Euler(-6f * kick - held.aimUp * up, 0f, 0f);
+            Quaternion turn = body * Quaternion.Slerp(Quaternion.Euler(carryTurn), Quaternion.identity, up) * Quaternion.Euler(-6f * kick - held.aimUp * up, 0f, 0f) * WorkTurn;
             Vector3 shoulder = rightHand.parent.parent.position + body * Vector3.Lerp(carryPocket, pocket, up);
             gun.rotation = turn;
             gun.position = shoulder - turn * (held.stock + Vector3.forward * (0.1f * kick));

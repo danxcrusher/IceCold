@@ -42,6 +42,8 @@ namespace SnowRoyale
         Vector3 pushLeft;
         float cooldown;
         float reloadLeft;
+        /// <summary>True once the new magazine is in, although the hands are not back yet.</summary>
+        bool loaded = true;
         float sinceHit;
         float punch;
         float shownHealth = -1f;
@@ -64,6 +66,8 @@ namespace SnowRoyale
         public WeaponData Weapon { get; private set; }
         public int Ammo { get; private set; }
         public bool IsReloading => reloadLeft > 0f;
+        /// <summary>Where the body lies, or where the fighter stands.</summary>
+        public Vector3 BodyPosition => yeti != null && yeti.IsFalling ? yeti.BodyMiddle : transform.position + Vector3.up * 0.9f;
         public int Kills { get; set; }
         /// <summary>True when this copy of the game is in charge of the fighter. Always true when playing alone.</summary>
         public bool IsMine => net == null || !net.IsSpawned || net.IsOwner;
@@ -99,6 +103,8 @@ namespace SnowRoyale
             match = owner;
             controller = GetComponent<CharacterController>();
             net = GetComponent<NetFighter>();
+            // Nobody stumbles over bodies and pieces.
+            controller.excludeLayers = 1 << LooseThings.Layer;
             gunLook = gun.GetComponent<MeshRenderer>();
             yeti = visual.GetComponentInChildren<YetiModel>();
             roll = GetComponent<DodgeRoll>();
@@ -121,6 +127,7 @@ namespace SnowRoyale
             Weapon = weapon;
             Ammo = weapon.magazine;
             reloadLeft = 0f;
+            loaded = true;
             cooldown = 0.25f;
             gun.sharedMesh = weapon.mesh;
             if (weapon.material != null) gunLook.sharedMaterial = weapon.material;
@@ -137,7 +144,23 @@ namespace SnowRoyale
         {
             if (IsReloading || Ammo >= Weapon.magazine) return;
             reloadLeft = Weapon.reloadTime;
-            if (IsPlayer) Sounds.Note(Sound.Reload, 0.35f);
+            loaded = false;
+            ShowReload();
+            if (IsOnline) net.ReloadRpc();
+        }
+
+        /// <summary>Plays the reload. Also called for fighters of other players.</summary>
+        public void ShowReload()
+        {
+            if (yeti != null && IsAlive) yeti.Reload(IsPlayer);
+        }
+
+        /// <summary>The end of the barrel, where the flash comes out.</summary>
+        public Vector3 Muzzle(Vector3 aim, WeaponData weapon)
+        {
+            // The gun may still be on its way up, but the bullet already flies straight.
+            float reach = weapon.muzzle.z + (weapon.shouldered ? 0.35f : 0.7f);
+            return transform.position + Vector3.up * 1.35f + aim * reach;
         }
 
         /// <summary>The coloured bar over the fighter's head. Other people get the enemy colour.</summary>
@@ -292,10 +315,14 @@ namespace SnowRoyale
             if (reloadLeft > 0f)
             {
                 reloadLeft -= dt;
+                // The bullets are there at the moment the magazine clicks into the gun, and not before.
+                if (!loaded && reloadLeft <= Weapon.reloadTime * (1f - YetiModel.LoadedAt))
+                {
+                    loaded = true;
+                    Ammo = Weapon.magazine;
+                }
                 if (reloadLeft > 0f) return;
                 reloadLeft = 0f;
-                Ammo = Weapon.magazine;
-                if (IsPlayer) Sounds.Note(Sound.Ready, 0.35f);
             }
 
             // A roll needs both hands for a moment. Reloading goes on.
@@ -372,6 +399,8 @@ namespace SnowRoyale
         public void TakeDamage(float amount, Combatant attacker)
         {
             if (!IsAlive || !IsMine || Health <= 0f) return;
+            // The match is decided, so the winner cannot be hurt any more.
+            if (match.State == MatchState.Finale) return;
             // Nobody hurts a rolling fighter, but the storm does.
             if (attacker != null && IsDodging) return;
             Health -= amount;
@@ -398,9 +427,21 @@ namespace SnowRoyale
         }
 
         /// <summary>Takes the fighter out of the match. Its root object stays, so online messages still arrive.</summary>
-        public void Remove()
+        /// <param name="attacker">Who did it, or null for the storm. The body flies away from there.</param>
+        /// <param name="last">The knockout that ends the match, which everybody looks at.</param>
+        public void Remove(Combatant attacker, bool last)
         {
             IsAlive = false;
+            Vector3 speed = GroundVelocity, blow = Vector3.up * 0.6f;
+            if (attacker != null && attacker != this)
+            {
+                Vector3 way = Position - attacker.Position;
+                way.y = 0f;
+                WeaponData by = attacker.Weapon;
+                // Every device works this out by itself, so nothing extra has to be sent.
+                blow = way.normalized * (2.4f + by.knockback * 1.2f) + Vector3.up * (by.Explodes ? 4.5f : 1.6f);
+                if (last) blow *= 1.25f;
+            }
             if (roll != null) roll.Stop();
             controller.enabled = false;
             for (int i = 0; i < transform.childCount; i++)
@@ -410,7 +451,10 @@ namespace SnowRoyale
             }
             if (yeti == null) return;
             gun.gameObject.SetActive(false);
-            yeti.KnockOut();
+            // Better guns stay behind to be taken. The starting pistol just falls into the snow.
+            if (Weapon.weaponClass == WeaponClass.Pistol)
+                LooseThings.Throw(Weapon.mesh, Weapon.material, gun.transform.position, gun.transform.rotation, speed * 0.5f + blow * 0.6f + Vector3.up * 1.5f, UnityEngine.Random.insideUnitSphere * 8f, 4f);
+            yeti.KnockOut(speed, blow, last);
         }
 
         void RefreshHealthBar()

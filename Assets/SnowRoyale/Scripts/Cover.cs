@@ -23,6 +23,8 @@ namespace SnowRoyale
         float scale;
 
         public Vector3 Foot => foot;
+        /// <summary>It was broken, so it hides nothing any more.</summary>
+        public bool IsGone { get; set; }
         /// <summary>1 is solid, lower is more see-through.</summary>
         public float Opacity { get; private set; } = 1f;
 
@@ -37,6 +39,7 @@ namespace SnowRoyale
         /// <summary>True when this stands between a point and the camera.</summary>
         public bool Hides(Vector3 point, Vector3 camera)
         {
+            if (IsGone) return false;
             float dx = camera.x - point.x, dz = camera.z - point.z;
             float ox = foot.x - point.x, oz = foot.z - point.z;
             // Where the line to the camera passes closest to the middle of this object, 0 at the point, 1 at the camera.

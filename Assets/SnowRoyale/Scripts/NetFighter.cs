@@ -108,6 +108,13 @@ namespace SnowRoyale
             if (match != null) fighter.ShowRoll(way, motion.Delay);
         }
 
+        /// <summary>Shows the owner's reload on every other screen.</summary>
+        [Rpc(SendTo.NotMe, InvokePermission = RpcInvokePermission.Owner)]
+        public void ReloadRpc()
+        {
+            if (match != null) fighter.ShowReload();
+        }
+
         /// <summary>
         /// Tells the owner of this fighter that a bullet hit it. There is no referee computer that sees every bullet, so
         /// the owner checks that the message comes from the attacker's own game and that the gun can do such a thing.

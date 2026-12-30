@@ -12,7 +12,8 @@ GameObject:
   - component: {fileID: 6759665954210518633}
   - component: {fileID: 7200736886589305115}
   - component: {fileID: 3610882302319759398}
-  - component: {fileID: 991637226464203552}
+  - component: {fileID: 5697646036917030056}
+  - component: {fileID: 319654321893042318}
   m_Layer: 0
   m_Name: Crate
   m_TagString: Untagged
@@ -42,7 +43,7 @@ MeshFilter:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 6930243692100572092}
-  m_Mesh: {fileID: 4300000, guid: 8013ae34f4607ca46b8c4a07fc12fb9c, type: 2}
+  m_Mesh: {fileID: 4300000, guid: 01001c939018f3a47a9e3cb7edb42ff1, type: 2}
 --- !u!23 &7200736886589305115
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -51,8 +52,8 @@ MeshRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 6930243692100572092}
   m_Enabled: 1
-  m_CastShadows: 0
-  m_ReceiveShadows: 0
+  m_CastShadows: 1
+  m_ReceiveShadows: 1
   m_DynamicOccludee: 1
   m_StaticShadowCaster: 0
   m_MotionVectors: 1
@@ -68,8 +69,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: b54bbc16bd3190044be5692b756e067e, type: 2}
-  - {fileID: 2100000, guid: 20ad18f226fab29428c998bedc587728, type: 2}
+  - {fileID: 2100000, guid: af16c2f102f09a94e8b16ccb834ea2b0, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -114,7 +114,7 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 1.5, y: 3, z: 1.5}
   m_Center: {x: 0, y: 1.5, z: 0}
---- !u!114 &991637226464203552
+--- !u!114 &5697646036917030056
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -126,7 +126,50 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c68c3cc043ea9b24d92d834373970946, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SnowRoyale.Cover
-  ghost: {fileID: 2100000, guid: f577bf9a4bdc9e64aa9259d15750f4a9, type: 2}
-  height: 1.63
-  bottomRadius: 1.0606601
-  topRadius: 1.1030866
+  ghost: {fileID: 2100000, guid: 494360bf0d3103e459f50eb46d7aa8fe, type: 2}
+  height: 1.59686
+  bottomRadius: 1.0528281
+  topRadius: 1.0528281
+--- !u!114 &319654321893042318
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6930243692100572092}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e0654d64ae216cc498e957f69b11dc6c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SnowRoyale.Breakable
+  health: 220
+  pieces:
+  - {fileID: 4300000, guid: c8bd1b460ed2d284f9e780da869ba3f5, type: 2}
+  - {fileID: -3624285387048394277, guid: c8bd1b460ed2d284f9e780da869ba3f5, type: 2}
+  - {fileID: 166006214641175377, guid: c8bd1b460ed2d284f9e780da869ba3f5, type: 2}
+  - {fileID: 1379050742005467558, guid: c8bd1b460ed2d284f9e780da869ba3f5, type: 2}
+  - {fileID: -2943352141547530261, guid: c8bd1b460ed2d284f9e780da869ba3f5, type: 2}
+  - {fileID: 7473367170642024917, guid: c8bd1b460ed2d284f9e780da869ba3f5, type: 2}
+  - {fileID: -156577098288480294, guid: c8bd1b460ed2d284f9e780da869ba3f5, type: 2}
+  - {fileID: -8488596335292939492, guid: c8bd1b460ed2d284f9e780da869ba3f5, type: 2}
+  - {fileID: 510140857255340258, guid: c8bd1b460ed2d284f9e780da869ba3f5, type: 2}
+  - {fileID: -4207904320529623373, guid: c8bd1b460ed2d284f9e780da869ba3f5, type: 2}
+  - {fileID: -3972762357669696188, guid: c8bd1b460ed2d284f9e780da869ba3f5, type: 2}
+  - {fileID: -3554402564959960057, guid: c8bd1b460ed2d284f9e780da869ba3f5, type: 2}
+  - {fileID: -2751097609455139072, guid: c8bd1b460ed2d284f9e780da869ba3f5, type: 2}
+  - {fileID: 6721855951898045939, guid: c8bd1b460ed2d284f9e780da869ba3f5, type: 2}
+  spots:
+  - {x: 0.18372397, y: 1.0771152, z: -0.0033887501}
+  - {x: -0.21052992, y: 0.46024832, z: 0.18783423}
+  - {x: -0.079731785, y: 1.2053437, z: -0.3580233}
+  - {x: 0.36442247, y: 0.42377272, z: 0.3397811}
+  - {x: -0.4284088, y: 1.0890195, z: 0.10399393}
+  - {x: 0.32785815, y: 0.50822765, z: -0.31357214}
+  - {x: -0.242913, y: 1.1159027, z: 0.5573236}
+  - {x: -0.25172758, y: 0.56081605, z: -0.37947294}
+  - {x: 0.5003914, y: 1.0312829, z: 0.25831762}
+  - {x: -0.5740692, y: 0.48896998, z: 0.32060322}
+  - {x: 0.36945513, y: 1.0786678, z: -0.49144042}
+  - {x: -0.0035106381, y: 0.5234332, z: 0.5297501}
+  - {x: -0.50451344, y: 1.0265906, z: -0.40839925}
+  - {x: 0.6598556, y: 0.47475287, z: -0.11668151}

@@ -22,6 +22,21 @@ MonoBehaviour:
   support: {x: 0, y: -0.028, z: 0.392}
   frontHandle: 0
   aimUp: 10
+  reload: 3
+  frame: {fileID: 4300000, guid: 06046b538b017b048ba168ac9a7770f7, type: 2}
+  part: {fileID: 4300000, guid: 56fd85d1ba0ff0f45bde2c44e03f1989, type: 2}
+  partPaint: {fileID: 2100000, guid: c28bf9c1b3587054e8ed199ea7dccbb0, type: 2}
+  partAt: {x: 0, y: 0.05, z: 0.15}
+  partWay: {x: 0, y: 0.02, z: -0.17}
+  swing: {fileID: 4300000, guid: d4f757f498f63064582df99c6e146c50, type: 2}
+  swingPivot: {x: 0, y: -0.01, z: 0.15}
+  swingTurn: {x: 34, y: 0, z: 0}
+  swingShift: {x: 0, y: 0, z: 0}
+  shell: {fileID: 4300000, guid: 8a44d10eb035a3c46b116e90204c3ede, type: 2}
+  shells: 1
+  bolt: {x: 0, y: 0, z: 0}
+  workTurn: {x: -6, y: 12, z: -8}
+  muzzle: {x: 0, y: 0.068131015, z: 0.8910971}
   damage: 80
   pellets: 1
   spread: 0

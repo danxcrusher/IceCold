@@ -17,3 +17,6 @@ TO CHECK WITH A GROWN-UP BEFORE PUBLISHING
 - Snow and ice pictures (Assets/SnowRoyale/Map/Source/Ground): given by the team. Write down where they came from.
 - Three snipers, three pistols, three rifles and two grenade launchers (Assets/SnowRoyale/Weapons/Models/Source): made with Rodin by the SnowRoyale team, same check as above.
   The blue sniper looks a lot like a real toy brand's blaster, so check that this is all right. The team chose to keep it blue.
+- Ice crates (Assets/SnowRoyale/Props/Crate): the model and the four pictures were given by the team. Write down where they came from.
+  They show Lofi the Yeti and friends, and the water drop of Sui. Ask if using both in the game is all right.
+- Tall pine and three twisty trees (Assets/SnowRoyale/Props/Trees): the models were given by the team. Write down where they came from.

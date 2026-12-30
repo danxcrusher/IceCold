@@ -28,7 +28,10 @@ namespace SnowRoyale
             Combatant me = match.Player;
             if (me == null) return;
             Vector3 eye = match.CameraRig.View.transform.position;
-            Vector3 here = me.Position;
+            // In the slow motion of the last knockout the camera looks at that fighter, dead or not.
+            bool final = match.State == MatchState.Finale;
+            bool watch = final || me.IsAlive;
+            Vector3 here = match.Watched;
 
             near.Clear();
             for (int i = 0; i < covers.Length; i++)
@@ -38,13 +41,13 @@ namespace SnowRoyale
                 if (x * x + z * z < Near * Near) near.Add(covers[i]);
             }
 
-            for (int i = 0; me.IsAlive && i < near.Count; i++)
+            for (int i = 0; watch && i < near.Count; i++)
                 if (Touches(near[i], here, eye) && !fading.Contains(near[i])) fading.Add(near[i]);
 
-            float step = Time.deltaTime * (1f - opacity) / fadeSeconds;
+            float step = (final ? Time.unscaledDeltaTime : Time.deltaTime) * (1f - opacity) / fadeSeconds;
             for (int i = fading.Count - 1; i >= 0; i--)
             {
-                float wanted = me.IsAlive && Touches(fading[i], here, eye) ? opacity : 1f;
+                float wanted = watch && Touches(fading[i], here, eye) ? opacity : 1f;
                 fading[i].Fade(Mathf.MoveTowards(fading[i].Opacity, wanted, step));
                 if (wanted == 1f && fading[i].Opacity >= 1f) fading.RemoveAt(i);
             }

@@ -118,6 +118,15 @@ namespace SnowRoyale.EditorTools
             }
         }
 
+        /// <summary>The detailed model of a gun, and how its points move to where the finished gun has them.</summary>
+        internal static void Source(WeaponClass weaponClass, out GameObject model, out Matrix4x4 place, out float size)
+        {
+            Gun gun = Guns[weaponClass];
+            size = gun.Size;
+            model = AssetDatabase.LoadAssetAtPath<GameObject>($"{Weapons}/Models/Source/{gun.File}.fbx");
+            place = Matrix4x4.Scale(new Vector3(gun.Size * gun.Wide, gun.Size, gun.Size)) * Matrix4x4.Translate(-gun.Grip);
+        }
+
         /// <summary>Takes about ten seconds for each gun, so name the ones that changed to do only those.</summary>
         public static void BuildGuns(params WeaponClass[] only)
         {

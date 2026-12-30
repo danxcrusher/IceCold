@@ -35,8 +35,12 @@ namespace SnowRoyale.EditorTools
             Make(Sound.StepIce, Tap());
             Make(Sound.Hit, Thud(21, 0.14f, 520f, 240f, 0.6f));
             Make(Sound.Hurt, Thud(22, 0.30f, 210f, 70f, 1f));
-            Make(Sound.Reload, Clicks(0f, 0.09f));
-            Make(Sound.Ready, Clicks(0f));
+            Make(Sound.MagOut, Clicks(0f, 0.09f));
+            Make(Sound.MagIn, Clicks(0f, 0.035f));
+            Make(Sound.Bolt, Clicks(0f, 0.12f));
+            Make(Sound.Chip, Ice(61, 0.16f, 3));
+            Make(Sound.Shatter, Ice(62, 0.95f, 26));
+            Make(Sound.Final, LastHit());
             Make(Sound.PickUp, Tune(0.09f, 0.35f, 392f, 587f));
             Make(Sound.Win, Tune(0.15f, 1.3f, 392f, 494f, 587f, 784f));
             Make(Sound.Lose, Tune(0.24f, 1.3f, 392f, 330f, 262f));
@@ -95,6 +99,51 @@ namespace SnowRoyale.EditorTools
                 float wave = air * Mathf.Exp(-t / 0.22f) * 2.2f + Sine(turn) * Mathf.Exp(-t / 0.35f) * 1.3f
                     + dull * Mathf.Exp(-t / 0.6f) * 2.5f + noise * crackle * 0.16f;
                 return Squash(wave * 1.5f);
+            });
+        }
+
+        /// <summary>Breaking ice: a crack, and then pieces that ring as they fall on each other.</summary>
+        static float[] Ice(int seed, float seconds, int pieces)
+        {
+            var random = new Random(seed);
+            var when = new float[pieces];
+            var tone = new float[pieces];
+            for (int i = 0; i < pieces; i++)
+            {
+                when[i] = seconds * 0.7f * Mathf.Pow((float)random.NextDouble(), 1.8f);
+                tone[i] = 1500f + 3800f * (float)random.NextDouble();
+            }
+            float air = 0f;
+            return Fill(seconds, t =>
+            {
+                float noise = Noise(random), wave = 0f;
+                Soften(ref air, noise, 900f);
+                for (int i = 0; i < pieces; i++)
+                {
+                    float s = t - when[i];
+                    if (s > 0f && s < 0.25f) wave += Sine(tone[i] * s) * Mathf.Exp(-s / 0.028f) * 0.35f;
+                }
+                return Squash(wave + (noise - air) * Mathf.Exp(-t / 0.02f) * 0.9f + air * Mathf.Exp(-t / 0.09f) * 1.8f);
+            });
+        }
+
+        /// <summary>The last knockout: a hit like a drum, air that is sucked in, and a low tone that slowly sinks.</summary>
+        static float[] LastHit()
+        {
+            var random = new Random(63);
+            float air = 0f, turn = 0f, fifth = 0f, low = 0f, band = 0f;
+            return Fill(2.7f, t =>
+            {
+                float noise = Noise(random);
+                Soften(ref air, noise, 2400f * Mathf.Exp(-t / 0.1f) + 90f);
+                float tone = 34f + 62f * Mathf.Exp(-t / 0.16f) - 5f * t;
+                turn += tone / Rate;
+                fifth += tone * 3.01f / Rate;
+                // The rush of air grows until time runs normally again.
+                float rise = Mathf.Clamp01((t - 0.9f) / 1.3f);
+                Ring(ref low, ref band, noise, 380f + 1500f * rise * rise, 2.5f);
+                return Squash(Sine(turn) * Mathf.Exp(-t / 0.9f) * 1.5f + Sine(fifth) * Mathf.Exp(-t / 0.5f) * 0.25f
+                    + air * Mathf.Exp(-t / 0.16f) * 2f + band * rise * rise * (t < 2.2f ? 0.5f : 0.5f * Mathf.Exp(-(t - 2.2f) / 0.08f)));
             });
         }
 

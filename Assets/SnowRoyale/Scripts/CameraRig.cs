@@ -30,6 +30,13 @@ namespace SnowRoyale
         float viewSize = 24f;
         float zoomVelocity;
 
+        [Header("The last knockout in slow motion")]
+        [SerializeField, Range(20f, 60f)] float dramaTilt = 31f;
+        [SerializeField, Range(4f, 18f)] float dramaView = 6.5f;
+
+        float drama, dramaVelocity, dramaTime;
+        Vector3 dramaSpot;
+
         public Camera View { get; private set; }
 
         void Awake()
@@ -85,21 +92,33 @@ namespace SnowRoyale
 
         public void Settle(float dt) => Place(dt);
 
+        /// <summary>Flies down to a fighter and slowly round it.</summary>
+        /// <param name="real">Real seconds, because game time hardly moves meanwhile.</param>
+        public void Watch(Vector3 spot, float real)
+        {
+            dramaSpot = dramaTime > 0f ? Vector3.Lerp(dramaSpot, spot, 1f - Mathf.Exp(-6f * real)) : spot;
+            dramaTime += real;
+            drama = Mathf.SmoothDamp(drama, 1f, ref dramaVelocity, 0.22f, Mathf.Infinity, real);
+            Place(real);
+        }
+
         /// <summary>Works out where the camera sits for this screen shape. Cheap enough to run every frame.</summary>
         void Frame()
         {
             float halfLens = lensAngle * 0.5f * Mathf.Deg2Rad;
             // On a tall screen the width is the short side, so back away until the width fits.
             float shortSide = Mathf.Min(1f, View.aspect);
-            float distance = viewSize * 0.5f / (Mathf.Tan(halfLens) * shortSide);
+            float ease = Mathf.SmoothStep(0f, 1f, drama);
+            float down = Mathf.Lerp(tilt, dramaTilt, ease);
+            float distance = Mathf.Lerp(viewSize, dramaView, ease) * 0.5f / (Mathf.Tan(halfLens) * shortSide);
 
-            Quaternion look = Quaternion.Euler(tilt, 0f, 0f);
+            Quaternion look = Quaternion.Euler(down, (10f * dramaTime - 12f) * ease, 0f);
             offset = look * Vector3.back * distance;
             transform.rotation = look;
             View.fieldOfView = lensAngle;
 
             // Only draw as far as the ground at the top of the screen, plus some for valleys and the storm wall.
-            float topAngle = tilt * Mathf.Deg2Rad - halfLens;
+            float topAngle = down * Mathf.Deg2Rad - halfLens;
             View.farClipPlane = offset.y / Mathf.Sin(topAngle) * Mathf.Cos(halfLens) + 60f;
         }
 
@@ -110,7 +129,7 @@ namespace SnowRoyale
             float shake = trauma * trauma * 0.6f;
             float t = Time.time * 28f;
             Vector3 jitter = new Vector3(Mathf.PerlinNoise(t, 0f) - 0.5f, 0f, Mathf.PerlinNoise(0f, t) - 0.5f) * shake;
-            transform.position = focus + offset + jitter;
+            transform.position = Vector3.Lerp(focus, dramaSpot, Mathf.SmoothStep(0f, 1f, drama)) + offset + jitter;
         }
     }
 }

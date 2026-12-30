@@ -153,6 +153,19 @@ namespace SnowRoyale
             if (victim != null) match.Eliminate(victim, match.FindOnline(attackerId), place);
         }
 
+        /// <summary>Somebody's bullet or explosion hit a crate.</summary>
+        [Rpc(SendTo.Authority, InvokePermission = RpcInvokePermission.Everyone)]
+        public void HitCrateRpc(ushort crate, float damage, Vector2 way)
+        {
+            if (match != null && match.Breakables.TakeOff(crate, damage)) BreakCrateRpc(crate, way);
+        }
+
+        [Rpc(SendTo.Everyone, InvokePermission = RpcInvokePermission.Owner)]
+        void BreakCrateRpc(ushort crate, Vector2 way)
+        {
+            if (match != null) match.Breakables.Break(crate, new Vector3(way.x, 0f, way.y));
+        }
+
         /// <summary>A fighter's owner asks for a gun on the ground. The first to ask gets it.</summary>
         [Rpc(SendTo.Authority, InvokePermission = RpcInvokePermission.Everyone)]
         public void AskForLootRpc(int lootId, ulong fighterId, byte oldWeapon)
