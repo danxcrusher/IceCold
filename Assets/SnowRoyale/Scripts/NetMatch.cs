@@ -28,6 +28,7 @@ namespace SnowRoyale
         float lobbySeconds;
         int seenPlayers = 1;
         double nextMoves;
+        double heardAt;
         readonly Dictionary<ulong, SenderClock> clocks = new();
         readonly MoveList moves = new();
 
@@ -96,6 +97,7 @@ namespace SnowRoyale
             MoveList list = message.list;
             if (match == null) return;
             ulong sender = from.Receive.SenderClientId;
+            heardAt = Time.unscaledTimeAsDouble;
             if (!clocks.TryGetValue(sender, out SenderClock clock)) clocks.Add(sender, clock = new SenderClock());
             double time = clock.Hear(list.Stamp, Time.unscaledTimeAsDouble);
             for (int i = 0; i < list.Count; i++)
@@ -105,6 +107,13 @@ namespace SnowRoyale
                 if (fighter != null && fighter.IsOnline) fighter.Net.HearMove(clock, time, move.spot, move.yaw);
             }
         }
+
+        /// <summary>
+        /// Seconds since anybody else said where they are. Zero when that means nothing: before the match, when we are
+        /// alone, or when all the others may be out.
+        /// </summary>
+        public float Silence => heardAt > 0.0 && !IsOwner && PlayerCount > 1 && match != null
+            && match.State == MatchState.Running && match.AliveCount > 2 ? (float)(Time.unscaledTimeAsDouble - heardAt) : 0f;
 
         /// <summary>How late we show the other players on purpose, in seconds. For the speed text.</summary>
         public float WorstDelay
@@ -160,9 +169,7 @@ namespace SnowRoyale
         [Rpc(SendTo.Everyone, InvokePermission = RpcInvokePermission.Owner)]
         void TakenRpc(int lootId, ulong fighterId)
         {
-            WeaponData weapon = match.Loot.Remove(lootId);
-            Combatant fighter = match.FindOnline(fighterId);
-            if (weapon != null && fighter != null && fighter.IsMine) fighter.Equip(weapon);
+            match.Loot.Settle(lootId, match.FindOnline(fighterId));
         }
 
         [Rpc(SendTo.Everyone, InvokePermission = RpcInvokePermission.Owner)]

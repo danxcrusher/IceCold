@@ -27,6 +27,15 @@ namespace SnowRoyale
         /// <summary>Every gun on the ground has a number that is the same for all players.</summary>
         public int NextId { get; private set; }
 
+        /// <summary>With a slow connection the referee's answer may take this long, in seconds.</summary>
+        const float LongestAnswer = 8f;
+
+        // The gun we already hold although the referee has not said yes yet, and the one to go back to if it says no.
+        int askedId = -1;
+        WeaponData askedFrom;
+        Combatant askedBy;
+        float askedAt;
+
         public void Clear()
         {
             for (int i = 0; i < active.Count; i++)
@@ -36,6 +45,7 @@ namespace SnowRoyale
             }
             active.Clear();
             NextId = 0;
+            askedId = -1;
         }
 
         public bool Contains(int id) => IndexOf(id) >= 0;
@@ -48,6 +58,21 @@ namespace SnowRoyale
             WeaponData weapon = active[i].weapon;
             RemoveAt(i);
             return weapon;
+        }
+
+        /// <summary>The referee says who got a gun.</summary>
+        public void Settle(int id, Combatant taker)
+        {
+            if (id == askedId)
+            {
+                askedId = -1;
+                Combatant me = askedBy;
+                // Somebody else was quicker, so we have to give it back.
+                if (taker != me && me != null && me.IsAlive) me.Equip(askedFrom);
+                return;
+            }
+            WeaponData weapon = Remove(id);
+            if (weapon != null && taker != null && taker.IsMine) taker.Equip(weapon);
         }
 
         public void Drop(WeaponData weapon, Vector3 position) => Drop(weapon, position, NextId);
@@ -90,7 +115,7 @@ namespace SnowRoyale
 
         /// <summary>
         /// Takes the gun underfoot and leaves the old one behind, unless it was the starting pistol.
-        /// Online this only asks the referee, so the gun arrives a moment later.
+        /// Online the referee decides, but we hold the gun at once, so that it also feels quick on slow internet.
         /// </summary>
         public bool TryTake(Combatant who)
         {
@@ -101,7 +126,20 @@ namespace SnowRoyale
             if (who.IsOnline)
             {
                 if (NetMatch.Current == null || !who.MayAskForLoot()) return false;
-                NetMatch.Current.AskForLootRpc(active[i].id, who.NetworkId, (byte)old.weaponClass);
+                bool waiting = askedId >= 0 && Time.unscaledTime - askedAt < LongestAnswer;
+                if (who.IsPlayer && waiting) return false;
+                int id = active[i].id;
+                // The referee's own answer comes at once, and it still has to find the gun on the ground.
+                if (who.IsPlayer && !NetMatch.Current.IsOwner)
+                {
+                    askedId = id;
+                    askedFrom = old;
+                    askedBy = who;
+                    askedAt = Time.unscaledTime;
+                    who.Equip(active[i].weapon);
+                    RemoveAt(i);
+                }
+                NetMatch.Current.AskForLootRpc(id, who.NetworkId, (byte)old.weaponClass);
                 return true;
             }
 

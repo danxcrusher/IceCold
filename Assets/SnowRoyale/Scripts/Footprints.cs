@@ -73,7 +73,7 @@ namespace SnowRoyale
 
         void Update()
         {
-            if (look.enabled && Time.timeSinceLevelLoad > goneAt) look.enabled = false;
+            if (look.enabled && Time.time > goneAt) look.enabled = false;
         }
 
         /// <summary>Leaves one print, if there is snow here to step in.</summary>
@@ -90,7 +90,9 @@ namespace SnowRoyale
 
         void Add(Vector3 at, Vector3 toes, bool left, float snow)
         {
-            float now = Time.timeSinceLevelLoad;
+            // The shader counts with this clock too. The other one starts again with every new match, and then all
+            // prints look too old and are never seen.
+            float now = Time.time;
             var side = new Vector3(toes.z, 0f, -toes.x);
             Vector3 shine = -sun.transform.forward;
             // Two hundredths of the picture towards the sun is about as wide as the wall of the print.

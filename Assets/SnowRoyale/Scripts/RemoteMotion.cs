@@ -11,7 +11,10 @@ namespace SnowRoyale
     {
         const double Forgotten = 5.0;
         const float SmallestDelay = 0.06f;
-        const float LargestDelay = 0.35f;
+        const float LargestDelay = 0.6f;
+        /// <summary>How much slower or faster than real time others may run while the clock finds its place.</summary>
+        const double SlowDown = 0.25, SpeedUp = 0.12;
+        const double Jump = 1.2;
 
         double sentTime;
         double heardAt = double.NegativeInfinity;
@@ -54,8 +57,8 @@ namespace SnowRoyale
 
             double wanted = Time.unscaledTimeAsDouble - quickest - Delay;
             double behind = wanted - shown;
-            if (System.Math.Abs(behind) > 0.5) shown = wanted;
-            else shown += dt * (1.0 + System.Math.Clamp(behind * 0.5, -0.05, 0.05));
+            if (System.Math.Abs(behind) > Jump) shown = wanted;
+            else shown += dt * (1.0 + System.Math.Clamp(behind * 0.8, -SlowDown, SpeedUp));
             return shown;
         }
     }
@@ -69,7 +72,11 @@ namespace SnowRoyale
         /// it only just started moving. Any other silence means that messages got lost on the way.
         /// </summary>
         const double Pause = 0.2;
-        const double LongestGuess = 0.12;
+        /// <summary>How long a fighter keeps running, slower and slower, when no message arrives.</summary>
+        const float LongestGuess = 0.4f;
+        /// <summary>After a wrong guess a fighter slides to the right place no faster than this, in metres a second.</summary>
+        const float SlideSpeed = 5f;
+        const float TooFar = 9f;
 
         struct Place { public double time; public Vector2 spot; public float yaw; }
 
@@ -95,13 +102,14 @@ namespace SnowRoyale
 
             // If our guess was wrong, slide to the right place instead of jumping there.
             correction += before - At(clock.Now(), out _);
-            if (correction.sqrMagnitude > 25f) correction = Vector2.zero;
+            if (correction.sqrMagnitude > TooFar * TooFar) correction = Vector2.zero;
         }
 
         public bool Show(float dt, out Vector2 spot, out float yaw)
         {
             if (count == 0) { spot = default; yaw = 0f; return false; }
-            correction *= Mathf.Exp(-10f * dt);
+            float left = correction.magnitude;
+            if (left > 0.0001f) correction *= 1f - Mathf.Min(1f - Mathf.Exp(-10f * dt), SlideSpeed * dt / left);
             spot = At(clock.Now(), out yaw) + correction;
             return true;
         }
@@ -120,7 +128,9 @@ namespace SnowRoyale
                 if (count < 2) return newest.spot;
                 Place previous = places[count - 2];
                 double gap = newest.time - previous.time;
-                float ahead = (float)(System.Math.Min(time - newest.time, LongestGuess) / gap);
+                // Slowing down evenly, so that it does not stop with a jerk.
+                float late = Mathf.Min((float)(time - newest.time), LongestGuess);
+                float ahead = (late - late * late / (2f * LongestGuess)) / (float)gap;
                 return newest.spot + (newest.spot - previous.spot) * ahead;
             }
 

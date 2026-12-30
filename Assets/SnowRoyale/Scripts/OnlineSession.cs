@@ -40,8 +40,7 @@ namespace SnowRoyale
         [SerializeField, Range(3f, 60f)] float lobbySeconds = 20f;
 
         ISession session;
-        [Tooltip("Where in the world new rooms are. Left empty, Unity measures which place is closest, but in web "
-            + "browsers that test fails: it takes 10 seconds and then picks a place far away.")]
+        [Tooltip("Where in the world new rooms are while we do not know yet which place is closest.")]
         [SerializeField] string serverRegion = "europe-north1";
 
         bool busy;
@@ -49,6 +48,7 @@ namespace SnowRoyale
         readonly HashSet<string> deadRooms = new();
         float openedAt;
         float roomAge;
+        bool closestFailed;
         bool leaving;
         bool refereeSpawned;
 
@@ -56,6 +56,8 @@ namespace SnowRoyale
         public string Status { get; private set; } = string.Empty;
         public int MaxPlayers => maxPlayers;
         public bool IsConnected => NetworkManager.Singleton != null && NetworkManager.Singleton.IsConnectedClient;
+
+        void Start() => ServerFinder.Begin(serverRegion);
 
         /// <returns>True once this player is in a room that has not started yet.</returns>
         public async Task<bool> JoinAsync()
@@ -195,8 +197,8 @@ namespace SnowRoyale
                 if (this == null) return false;
                 if (room == null)
                 {
-                    // If a friend pressed Play at the same moment, one of us is a little faster and the other finds that room.
-                    await Awaitable.WaitForSecondsAsync(UnityEngine.Random.Range(0.1f, 2.5f));
+                    // Unity allows one look a second. If a friend pressed Play at the same moment, one of us is a little faster and the other finds that room.
+                    await Awaitable.WaitForSecondsAsync(UnityEngine.Random.Range(1.1f, 2.6f));
                     if (this == null) return false;
                     room = await FindRoomAsync(null);
                     if (this == null) return false;
@@ -213,6 +215,10 @@ namespace SnowRoyale
                 return true;
             }
 
+            // If the closest place does not work, the next try uses the usual one.
+            bool closest = !closestFailed && ServerFinder.Best != null;
+            string place = closest ? ServerFinder.Best : serverRegion;
+            closestFailed = closest;
             session = await MultiplayerService.Instance.CreateSessionAsync(
                 new SessionOptions
                 {
@@ -221,8 +227,9 @@ namespace SnowRoyale
                     {
                         ["version"] = new(OnlineVersion, VisibilityPropertyOptions.Public, PropertyIndex.String1)
                     }
-                }.WithDistributedAuthorityNetwork(string.IsNullOrEmpty(serverRegion) ? null : serverRegion));
+                }.WithDistributedAuthorityNetwork(place));
             openedAt = Time.realtimeSinceStartup;
+            closestFailed = false;
             return this != null && await WaitForRefereeAsync(15f);
         }
 
