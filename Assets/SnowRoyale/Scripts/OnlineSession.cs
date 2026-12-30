@@ -13,8 +13,19 @@ namespace SnowRoyale
     /// <summary>Finds other players on the internet and puts everyone in the same room.</summary>
     public sealed class OnlineSession : MonoBehaviour
     {
-        const int Attempts = 3;
+        const int Attempts = 4;
         const float RetryDelay = 2f;
+        /// <summary>Somebody alone looks for a better room this often, in seconds. A bit of luck keeps two games out of step.</summary>
+        const float LookAgainMin = 1.5f, LookAgainMax = 2.5f;
+        /// <summary>With less time than this, changing rooms would take too long.</summary>
+        const int TooLateToMove = 3;
+        /// <summary>
+        /// A new room is in the list at once, but Unity needs 10 to 20 seconds to get it ready. So a room this young
+        /// can still answer. Somebody who closes the web page leaves an empty room in the list, which never does.
+        /// </summary>
+        const float ReadyAfter = 30f, LeastPatience = 8f;
+        /// <summary>How long a match may be late, in seconds, before we go somewhere else.</summary>
+        const float NoStart = 4f;
 
         [SerializeField] NetMatch matchPrefab;
         [Tooltip("The most real people in one match. Bots fill the other places.")]
@@ -26,10 +37,18 @@ namespace SnowRoyale
 
         [SerializeField, Range(2, 30)] int maxPlayers = 30;
         [Tooltip("How many seconds a new room waits for more people before it starts.")]
-        [SerializeField, Range(3f, 60f)] float lobbySeconds = 10f;
+        [SerializeField, Range(3f, 60f)] float lobbySeconds = 20f;
 
         ISession session;
+        [Tooltip("Where in the world new rooms are. Left empty, Unity measures which place is closest, but in web "
+            + "browsers that test fails: it takes 10 seconds and then picks a place far away.")]
+        [SerializeField] string serverRegion = "europe-north1";
+
         bool busy;
+        bool gathering;
+        readonly HashSet<string> deadRooms = new();
+        float openedAt;
+        float roomAge;
         bool leaving;
         bool refereeSpawned;
 
@@ -49,7 +68,7 @@ namespace SnowRoyale
             {
                 try
                 {
-                    if (await TryJoinAsync()) { busy = false; return true; }
+                    if (await TryJoinAsync() && await GatherAsync()) { busy = false; return true; }
                     // The match started just before we got in, so look for another room.
                     problem = "Could not find a match. Try again.";
                 }
@@ -71,7 +90,93 @@ namespace SnowRoyale
             return false;
         }
 
-        async Task<bool> TryJoinAsync()
+        /// <summary>
+        /// Stays with the player until the match starts. Two people who press Play at the same moment do not see each
+        /// other's new room yet, so each opens one. While somebody waits alone, this keeps looking for the other room
+        /// and moves there. It also leaves rooms whose match never starts.
+        /// </summary>
+        /// <returns>False when the room or the connection got lost, so that the caller tries again.</returns>
+        async Task<bool> GatherAsync()
+        {
+            gathering = true;
+            try
+            {
+                float lookAt = Time.realtimeSinceStartup + NextLook(), counting = Time.realtimeSinceStartup;
+                while (true)
+                {
+                    await Task.Yield();
+                    if (this == null || session == null || !IsConnected || NetMatch.Current == null) return false;
+                    if (NetMatch.Current.Started) return true;
+
+                    float now = Time.realtimeSinceStartup;
+                    if (NetMatch.Current.SecondsToStart > 0) counting = now;
+                    else if (now - counting > NoStart) { deadRooms.Add(session.Id); return false; }
+
+                    if (!IsAlone || now < lookAt) continue;
+                    string better = await FindRoomAsync(session.Id);
+                    lookAt = Time.realtimeSinceStartup + NextLook();
+                    // Somebody may have come in while we were looking.
+                    if (this == null || better == null || !IsAlone) continue;
+
+                    gathering = false;
+                    Status = "Found somebody! Joining...";
+                    await LeaveAsync();
+                    if (this == null || !await TryJoinAsync(better)) return false;
+                    gathering = true;
+                    lookAt = Time.realtimeSinceStartup + NextLook();
+                    counting = Time.realtimeSinceStartup;
+                }
+            }
+            finally { gathering = false; }
+        }
+
+        static float NextLook() => UnityEngine.Random.Range(LookAgainMin, LookAgainMax);
+
+        static bool IsAlone => NetMatch.Current != null && !NetMatch.Current.Started && NetMatch.Current.PlayerCount == 1
+            && NetMatch.Current.SecondsToStart > TooLateToMove;
+
+        /// <summary>
+        /// A room with more people is better. Of two rooms with one person each, both games must pick the same one, or
+        /// they would swap places for ever. So the one whose name comes first in the alphabet wins.
+        /// </summary>
+        /// <param name="mine">The room we are alone in, or null.</param>
+        /// <returns>The best room to go to, or null to stay or to open a new one.</returns>
+        async Task<string> FindRoomAsync(string mine)
+        {
+            try
+            {
+                QuerySessionsResults found = await MultiplayerService.Instance.QuerySessionsAsync(
+                    new QuerySessionsOptions { FilterOptions = SameVersion() });
+                // The clock of a device can be wrong. Once we have our own room, its birthday shows the real time.
+                DateTime now = DateTime.UtcNow;
+                foreach (ISessionInfo room in found.Sessions)
+                    if (room.Id == mine && openedAt > 0f) now = room.Created.AddSeconds(Time.realtimeSinceStartup - openedAt);
+
+                string best = mine;
+                int most = 1;
+                foreach (ISessionInfo room in found.Sessions)
+                {
+                    int people = room.MaxPlayers - room.AvailableSlots;
+                    if (room.Id == mine || room.IsLocked || room.AvailableSlots <= 0 || deadRooms.Contains(room.Id)) continue;
+                    if (people <= 1 && (now - room.Created).TotalSeconds > lobbySeconds + ReadyAfter) continue;
+                    if (people < most || (people == most && best != null && string.CompareOrdinal(room.Id, best) >= 0)) continue;
+                    best = room.Id;
+                    most = people;
+                    roomAge = Mathf.Max(0f, (float)(now - room.Created).TotalSeconds);
+                }
+                return best == mine ? null : best;
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"Looking for other rooms failed: {e.Message}");
+                return null;
+            }
+        }
+
+        static List<FilterOption> SameVersion() => new() { new(FilterField.StringIndex1, OnlineVersion, FilterOperation.Equal) };
+
+        /// <param name="room">Where to go, or null to take any room or open a new one.</param>
+        async Task<bool> TryJoinAsync(string room = null)
         {
             // After a restart the old connection object can clear this while the new one is already here.
             if (NetworkManager.Singleton == null) FindAnyObjectByType<NetworkManager>().SetSingleton();
@@ -83,13 +188,32 @@ namespace SnowRoyale
             if (UnityServices.State != ServicesInitializationState.Initialized) await UnityServices.InitializeAsync();
             if (!AuthenticationService.Instance.IsSignedIn) await AuthenticationService.Instance.SignInAnonymouslyAsync();
 
-            Status = "Looking for players...";
-            session = await MultiplayerService.Instance.MatchmakeSessionAsync(
-                new QuickJoinOptions
+            if (room == null)
+            {
+                Status = "Looking for players...";
+                room = await FindRoomAsync(null);
+                if (this == null) return false;
+                if (room == null)
                 {
-                    CreateSession = true,
-                    Filters = new List<FilterOption> { new(FilterField.StringIndex1, OnlineVersion, FilterOperation.Equal) }
-                },
+                    // If a friend pressed Play at the same moment, one of us is a little faster and the other finds that room.
+                    await Awaitable.WaitForSecondsAsync(UnityEngine.Random.Range(0.1f, 2.5f));
+                    if (this == null) return false;
+                    room = await FindRoomAsync(null);
+                    if (this == null) return false;
+                }
+            }
+            if (room != null)
+            {
+                // Whatever goes wrong there, do not try the same room twice.
+                deadRooms.Add(room);
+                openedAt = 0f;
+                session = await MultiplayerService.Instance.JoinSessionByIdAsync(room);
+                if (this == null || !await WaitForRefereeAsync(Mathf.Max(LeastPatience, ReadyAfter - roomAge))) return false;
+                deadRooms.Remove(room);
+                return true;
+            }
+
+            session = await MultiplayerService.Instance.CreateSessionAsync(
                 new SessionOptions
                 {
                     MaxPlayers = maxPlayers,
@@ -97,8 +221,9 @@ namespace SnowRoyale
                     {
                         ["version"] = new(OnlineVersion, VisibilityPropertyOptions.Public, PropertyIndex.String1)
                     }
-                }.WithDistributedAuthorityNetwork());
-            return this != null && await WaitForRefereeAsync();
+                }.WithDistributedAuthorityNetwork(string.IsNullOrEmpty(serverRegion) ? null : serverRegion));
+            openedAt = Time.realtimeSinceStartup;
+            return this != null && await WaitForRefereeAsync(15f);
         }
 
         public async Task LeaveAsync()
@@ -126,9 +251,9 @@ namespace SnowRoyale
             catch (Exception e) { Debug.LogWarning($"Closing the room failed: {e.Message}"); }
         }
 
-        async Task<bool> WaitForRefereeAsync()
+        async Task<bool> WaitForRefereeAsync(float seconds)
         {
-            float giveUp = Time.realtimeSinceStartup + 15f;
+            float giveUp = Time.realtimeSinceStartup + seconds;
             while (this != null && Time.realtimeSinceStartup < giveUp)
             {
                 NetworkManager net = NetworkManager.Singleton;
@@ -147,7 +272,7 @@ namespace SnowRoyale
 
         void Update()
         {
-            if (busy || leaving || session == null) return;
+            if ((busy && !gathering) || leaving || session == null) return;
             NetMatch referee = NetMatch.Current;
             if (referee == null || referee.Started) Status = string.Empty;
             else

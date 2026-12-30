@@ -16,6 +16,8 @@ namespace SnowRoyale
     public sealed partial class NetMatch : NetworkBehaviour
     {
         const double Countdown = 4.0;
+        /// <summary>Whoever comes in gets at least this many seconds before the start, so friends can still catch up.</summary>
+        const double AfterArrival = 8.0;
         /// <summary>Seconds between two movement messages.</summary>
         public const float MoveInterval = 0.05f;
 
@@ -24,6 +26,7 @@ namespace SnowRoyale
 
         MatchManager match;
         float lobbySeconds;
+        int seenPlayers = 1;
         double nextMoves;
         readonly Dictionary<ulong, SenderClock> clocks = new();
         readonly MoveList moves = new();
@@ -53,6 +56,8 @@ namespace SnowRoyale
         void Update()
         {
             if (!IsSpawned || !IsOwner || started.Value || match == null) return;
+            if (PlayerCount > seenPlayers && lobbyEnds.Value < Now + AfterArrival) lobbyEnds.Value = Now + AfterArrival;
+            seenPlayers = PlayerCount;
             if (Now < lobbyEnds.Value && PlayerCount < match.OnlineCapacity) return;
 
             started.Value = true;
