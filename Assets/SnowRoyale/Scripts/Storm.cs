@@ -167,6 +167,11 @@ namespace SnowRoyale
                 triangles[t + 3] = a; triangles[t + 4] = b + 1; triangles[t + 5] = b;
             }
             wallMesh.triangles = triangles;
+            // How high up the curtain each point is, so the snow can thin out towards the top.
+            var heights = new Vector2[WallSides * 2];
+            for (int i = 0; i < WallSides; i++) heights[i * 2] = new Vector2(0f, -WallRoot / WallTop);
+            for (int i = 0; i < WallSides; i++) heights[i * 2 + 1] = new Vector2(0f, 1f);
+            wallMesh.uv = heights;
             wall.GetComponent<MeshFilter>().sharedMesh = wallMesh;
             wall.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
             wall.localScale = Vector3.one;

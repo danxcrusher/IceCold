@@ -23,6 +23,10 @@ Material:
   m_SavedProperties:
     serializedVersion: 3
     m_TexEnvs:
+    - _Ice:
+        m_Texture: {fileID: 2800000, guid: d2da3798f1473db489e239203ffecdc3, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _Macro:
         m_Texture: {fileID: 2800000, guid: 3edf450c4e2693e4db295bbc6b533bd4, type: 3}
         m_Scale: {x: 1, y: 1}
@@ -32,16 +36,18 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _Snow:
-        m_Texture: {fileID: 2800000, guid: 44b503b0004587648bfd0c5e549aff3b, type: 3}
+        m_Texture: {fileID: 2800000, guid: ef775afc2e40bf447a8e9a9f522c6899, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
     - _Detail: 0.35
+    - _IceTile: 18
     - _MapSize: 600
     - _RockDetail: 1.1
     - _RockTile: 16
-    - _SnowTile: 24
-    m_Colors: []
+    - _SnowTile: 7.5
+    m_Colors:
+    - _Shade: {r: 0.68, g: 0.77, b: 0.92, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

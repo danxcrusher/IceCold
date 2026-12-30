@@ -59,6 +59,7 @@ namespace SnowRoyale.EditorTools
             YetiBuilder.Build();
             WeaponBuilder.Build();
             MapBuilder.PlaceInScene();
+            StormBuilder.Build();
         }
 
         public static void Build()
@@ -92,6 +93,7 @@ namespace SnowRoyale.EditorTools
                 new LowPolyMesh().Box(new Vector3(0f, 0f, 0.2f), new Vector3(0.14f, 0.18f, 0.5f), Red));
 
             (WeaponData launcher, WeaponData bigLauncher) = Launchers();
+            (WeaponData fastRifle, WeaponData assaultRifle, WeaponData heavyRifle) = Rifles();
 
             Mesh barBack = SaveMesh("BarBack", new LowPolyMesh().Quad(
                 new Vector3(-0.64f, -0.11f, 0f), new Vector3(-0.64f, 0.11f, 0f), new Vector3(0.64f, 0.11f, 0f), new Vector3(0.64f, -0.11f, 0f), BarBack));
@@ -120,7 +122,8 @@ namespace SnowRoyale.EditorTools
             Set(match, "playerPrefab", player.GetComponent<Combatant>());
             Set(match, "botPrefab", bot.GetComponent<Combatant>());
             Set(match, "startingWeapon", pistol);
-            SetArray(match, "lootWeapons", quickPistol, sniper, machinePistol, launcher, lightSniper, quickPistol, royalSniper, machinePistol, bigLauncher);
+            SetArray(match, "lootWeapons", quickPistol, assaultRifle, sniper, machinePistol, fastRifle, launcher, lightSniper, heavyRifle,
+                quickPistol, royalSniper, assaultRifle, machinePistol, bigLauncher, fastRifle);
             Set(match, "mapHalfSize", MapHalf);
             Set(match, "bullets", bullets);
             AddGrenades(match);
@@ -217,12 +220,6 @@ namespace SnowRoyale.EditorTools
 
         static void Scenery(Material lit, Material shadow)
         {
-            Mesh tree = SaveMesh("Tree", new LowPolyMesh()
-                .Cylinder(Vector3.zero, 0.24f, 0.2f, 0.9f, 6, Trunk)
-                .Cylinder(new Vector3(0f, 0.7f, 0f), 1.35f, 0f, 1.7f, 7, Pine)
-                .Cylinder(new Vector3(0f, 1.6f, 0f), 1.05f, 0f, 1.5f, 7, PineLight)
-                .Cylinder(new Vector3(0f, 2.45f, 0f), 0.7f, 0f, 1.2f, 7, Snow)
-                .NextSubmesh().Disc(new Vector3(0.25f, 0.03f, -0.2f), 1.45f, 12, Snow));
             Mesh rock = SaveMesh("Rock", new LowPolyMesh()
                 .Cylinder(Vector3.zero, 1.25f, 0.8f, 1.3f, 6, Rock)
                 .Cylinder(new Vector3(0f, 1.3f, 0f), 0.84f, 0.45f, 0.3f, 6, Snow)
@@ -232,11 +229,6 @@ namespace SnowRoyale.EditorTools
                 .Box(new Vector3(0f, 1.56f, 0f), new Vector3(1.56f, 0.14f, 1.56f), Snow)
                 .NextSubmesh().Disc(new Vector3(0.15f, 0.03f, -0.15f), 1.25f, 12, Snow));
 
-            GameObject treePrefab = SceneryPrefab("Tree", tree, lit, shadow, go =>
-            {
-                var c = go.AddComponent<CapsuleCollider>();
-                c.radius = 0.4f; c.height = 3f; c.center = new Vector3(0f, 1.5f, 0f);
-            });
             GameObject rockPrefab = SceneryPrefab("Rock", rock, lit, shadow, go =>
             {
                 var c = go.AddComponent<CapsuleCollider>();
@@ -252,7 +244,6 @@ namespace SnowRoyale.EditorTools
             var random = new System.Random(2026);
             var taken = new List<Vector3>();
             var parent = new GameObject("Scenery").transform;
-            Scatter(treePrefab, 230, 3.4f, 0.85f, 1.3f, random, taken, parent);
             Scatter(rockPrefab, 80, 4f, 0.8f, 1.25f, random, taken, parent);
             Scatter(cratePrefab, 70, 3.2f, 1f, 1f, random, taken, parent);
         }
@@ -503,6 +494,14 @@ namespace SnowRoyale.EditorTools
                 new LowPolyMesh().Box(new Vector3(0f, 0f, 0.4f), new Vector3(0.24f, 0.24f, 0.9f), Wood), 3.2f),
             Weapon("Big Launcher", WeaponClass.BigLauncher, 80f, 1, 0f, 0.6f, 1, 2.2f, 19f, 4f, 18f,
                 new LowPolyMesh().Box(new Vector3(0f, 0f, 0.5f), new Vector3(0.2f, 0.2f, 1.1f), GunMetal), 4.5f));
+
+        public static (WeaponData, WeaponData, WeaponData) Rifles() => (
+            Weapon("Fast Rifle", WeaponClass.FastRifle, 10f, 1, 4.5f, 0.1f, 30, 1.8f, 48f, 4f, 18f,
+                new LowPolyMesh().Box(new Vector3(0f, 0f, 0.3f), new Vector3(0.14f, 0.18f, 0.9f), Orange)),
+            Weapon("Assault Rifle", WeaponClass.AssaultRifle, 14f, 1, 3f, 0.15f, 30, 2f, 50f, 4f, 18f,
+                new LowPolyMesh().Box(new Vector3(0f, 0f, 0.3f), new Vector3(0.14f, 0.18f, 1f), GunMetal)),
+            Weapon("Heavy Rifle", WeaponClass.HeavyRifle, 22f, 1, 2f, 0.26f, 20, 2.4f, 52f, 4f, 18f,
+                new LowPolyMesh().Box(new Vector3(0f, 0f, 0.3f), new Vector3(0.18f, 0.2f, 1f), Pine)));
 
         /// <summary>Puts the grenades, their explosions and the landing circle into the match. Safe to run again.</summary>
         public static void AddGrenades(MatchManager match)

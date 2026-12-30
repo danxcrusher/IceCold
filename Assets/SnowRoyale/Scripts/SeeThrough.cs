@@ -13,7 +13,7 @@ namespace SnowRoyale
 
         [SerializeField] MatchManager match;
         [Tooltip("How solid a covering object stays. 0 is invisible.")]
-        [SerializeField, Range(0.1f, 0.9f)] float opacity = 0.35f;
+        [SerializeField, Range(0.1f, 0.9f)] float opacity = 0.28f;
         [SerializeField, Min(0.01f)] float fadeSeconds = 0.18f;
 
         Cover[] covers;

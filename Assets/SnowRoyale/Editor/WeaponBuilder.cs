@@ -65,6 +65,22 @@ namespace SnowRoyale.EditorTools
                 File = "Grenade2", Size = 0.7f, Wide = 1.4f, AimUp = 10f,
                 Grip = new Vector3(0f, 0.1f, -0.42f), Stock = new Vector3(0f, 0.13f, -0.78f), Support = new Vector3(0f, 0.06f, 0.14f),
             },
+            // The first and the third have their magazine behind the grip, so they are short.
+            [WeaponClass.FastRifle] = new Gun
+            {
+                File = "Rifle1", Size = 0.54f, Wide = 1.3f, FrontHandle = true,
+                Grip = new Vector3(0f, 0.2f, -0.22f), Stock = new Vector3(0f, 0.42f, -0.9f), Support = new Vector3(0f, 0.22f, 0.53f),
+            },
+            [WeaponClass.AssaultRifle] = new Gun
+            {
+                File = "Rifle2", Size = 0.6f, Wide = 1.4f, FrontHandle = true,
+                Grip = new Vector3(0f, 0.24f, -0.41f), Stock = new Vector3(0f, 0.37f, -0.9f), Support = new Vector3(0f, 0.28f, 0.37f),
+            },
+            [WeaponClass.HeavyRifle] = new Gun
+            {
+                File = "Rifle3", Size = 0.58f, Wide = 1.25f, FrontHandle = true,
+                Grip = new Vector3(0f, 0.32f, -0.23f), Stock = new Vector3(0f, 0.45f, -0.9f), Support = new Vector3(0f, 0.32f, 0.155f),
+            },
             // It has no stock, so Stock is only the spot where one would end. That keeps the gun in front of the shoulder.
             [WeaponClass.MachinePistol] = new Gun
             {

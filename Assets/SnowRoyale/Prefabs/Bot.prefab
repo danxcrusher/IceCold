@@ -1305,6 +1305,10 @@ MonoBehaviour:
   carryPocket: {x: -0.02, y: -0.14, z: 0.12}
   carryTurn: {x: 16, y: -54, z: 0}
   cheekTurn: {x: 6, y: 4, z: -14}
+  leftSole: {x: -0.00008665071, y: 0.0012884523, z: -0.00016519822}
+  leftToes: {x: 0.13430583, y: 0.98496795, z: 0.108629525}
+  rightSole: {x: -0.00019921668, y: 0.001409671, z: -0.00019604832}
+  rightToes: {x: 0.31634718, y: 0.9385327, z: 0.13813412}
 --- !u!1 &5364479989375275404
 GameObject:
   m_ObjectHideFlags: 0

@@ -9,8 +9,9 @@ using UnityEngine.Rendering;
 namespace SnowRoyale.EditorTools
 {
     /// <summary>
-    /// Merges the two snow maps into one big map and puts it in the Arena scene. The mountain ring and the look
-    /// come from the Rodin terrain. The hills, rocks and frozen lake come from Snowy Alpine, without its roads.
+    /// Merges the two snow maps into one big map and puts it in the Arena scene. The mountain ring comes from the
+    /// Rodin terrain. The hills and the frozen lake come from Snowy Alpine, without its roads. All the ground wears
+    /// the team's own snow picture, and the lake their ice picture.
     /// Safe to run again: it replaces the map it made before.
     /// </summary>
     public static class MapBuilder
@@ -24,7 +25,7 @@ namespace SnowRoyale.EditorTools
         const float Around = 300f;
         const float Cell = 2f;
         const int Size = 301, Chunks = 10, ChunkCells = 30;
-        const int Photo = 2048;
+        const int Photo = 2048, Overview = 1024;
 
         const float MountainTop = 24f, HillTop = 15f, Steepest = 0.8f, EdgeCliff = 11f;
         static readonly Vector2 Valley = new Vector2(-14f, 6f);
@@ -50,7 +51,7 @@ namespace SnowRoyale.EditorTools
             UnityEngine.SceneManagement.Scene studio = EditorSceneManager.NewPreviewScene();
             try
             {
-                Color32[] rodinPhoto, alpinePhoto, icePhoto;
+                Color32[] rodinPhoto, icePhoto;
                 float[] mountains, hills;
 
                 // The Rodin map, stretched over the whole area.
@@ -59,8 +60,6 @@ namespace SnowRoyale.EditorTools
                 Fit(model, b, new Vector3(Around * 2.05f / b.size.x, Around * 2f / b.size.x, Around * 2.05f / b.size.z));
                 Paint(model, AssetDatabase.LoadAssetAtPath<Texture2D>(Rodin + ".png"));
                 rodinPhoto = TakePhoto(studio, Vector2.zero, Around, Photo, Color.white);
-                Color32[] snowClose = TakePhoto(studio, new Vector2(205f, 40f), 55f, 512, Color.white);
-                Color32[] rockClose = TakePhoto(studio, new Vector2(8f, -190f), 40f, 512, Color.white);
                 mountains = Heights(studio, model);
                 Object.DestroyImmediate(model);
 
@@ -70,11 +69,6 @@ namespace SnowRoyale.EditorTools
                 Fit(model, b, new Vector3(Around * 2.02f / b.size.x, 0.6f, Around * 2.02f / b.size.z));
                 var renderer = model.GetComponentInChildren<MeshRenderer>();
                 Material[] real = renderer.sharedMaterials.Select(Flat).ToArray();
-                // Dirt, walls and road edges only ever stood beside the old roads, so just the wild rocks are kept.
-                var gone = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
-                gone.SetColor("_BaseColor", Color.white);
-                renderer.sharedMaterials = real.Select(m => m.name is "SnowRocks" or "SnowCliff" ? m : gone).ToArray();
-                alpinePhoto = TakePhoto(studio, Vector2.zero, Around, Photo, Color.clear);
                 hills = Heights(studio, model);
 
                 Mesh mesh = renderer.GetComponent<MeshFilter>().sharedMesh;
@@ -100,9 +94,7 @@ namespace SnowRoyale.EditorTools
 
                 icePhoto = CleanLake(icePhoto);
                 Shape(mountains, hills, icePhoto, rodinPhoto);
-                SavePicture(rodinPhoto, alpinePhoto, icePhoto);
-                SaveClose("SnowClose", snowClose);
-                SaveClose("RockClose", rockClose);
+                SaveOverview(rodinPhoto, icePhoto);
             }
             finally { EditorSceneManager.ClosePreviewScene(studio); }
 
@@ -410,64 +402,26 @@ namespace SnowRoyale.EditorTools
         static float Brightness(Color32 c) => (c.r * 0.3f + c.g * 0.59f + c.b * 0.11f) / 255f;
 
         /// <summary>One picture of the whole map: the Rodin snow, with the Alpine rocks and lake laid into it.</summary>
-        static void SavePicture(Color32[] look, Color32[] alpine, Color32[] icePhoto)
+        /// <summary>One small picture of the whole map. Red: light and shade, green: ice, blue: patches.</summary>
+        static void SaveOverview(Color32[] look, Color32[] icePhoto)
         {
-            var picture = new Color32[look.Length];
-            // Alpine rocks are the dark, brownish spots. Its plain snow is left out, so the Rodin look stays.
-            // Anything long and thin is left out too: those were the edges of the old roads.
-            float[] stones = alpine.Select(a => a.a < 128 ? 0f : Smooth(0.06f, 0.22f, 0.72f - Brightness(a))).ToArray();
-            float[] thick = BoxBlur(stones, Photo, 14);
-            float[] wide = BoxBlur(BoxBlur(look.Select(Brightness).ToArray(), Photo, 14), Photo, 14);
-            for (int i = 0; i < look.Length; i++)
-            {
-                Color c = look[i];
-                var at = new Vector2((i % Photo + 0.5f) / Photo * Around * 2f - Around, (i / Photo + 0.5f) / Photo * Around * 2f - Around);
-                Color a = alpine[i];
-                float stone = stones[i] * Smooth(0.22f, 0.45f, thick[i]) * Smooth(150f, 230f, (at - Valley).magnitude);
-                c = Color.Lerp(c, a * new Color(0.95f, 1f, 1.1f), stone * 0.85f);
-                // Open snow is brightened, so fighters and bullets stand out. The mountains keep their dark cracks.
-                float cracks = Smooth(0.03f, 0.22f, 0.82f - wide[i]);
-                c = Color.Lerp(Color.Lerp(c, new Color(0.92f, 0.95f, 1f), 0.5f), c, cracks);
-                Color lake = icePhoto[i];
-                c = Color.Lerp(c, new Color(lake.r * 0.95f, lake.g * 1.1f, lake.b * 1.25f), lake.a * 0.85f);
-                c.a = 1f;
-                picture[i] = c;
-            }
-            SaveImage("MapPicture", picture, Photo, true);
-        }
-
-        /// <summary>
-        /// Turns a photo into a repeating picture: the big light and dark areas are taken out, so only the small
-        /// drifts stay, and the edges are blended so they meet.
-        /// </summary>
-        static void SaveClose(string name, Color32[] photo)
-        {
-            const int size = 512, reach = 24;
-            float[] grey = photo.Select(Brightness).ToArray();
-            float[] wide = BoxBlur(BoxBlur(grey, size, reach), size, reach);
-            for (int i = 0; i < grey.Length; i++) grey[i] -= wide[i];
-            // Soften it, and join left to right first, then top to bottom, so no line shows.
-            float[] joined = Join(Join(BoxBlur(grey, size, 1), size, 1, size), size, size, 1);
-            float mean = joined.Average();
-            float spread = Mathf.Sqrt(joined.Average(v => (v - mean) * (v - mean)));
-            SaveImage(name, joined.Select(v =>
-            {
-                byte g = (byte)Mathf.Clamp(127.5f + (v - mean) / spread * 32f, 0f, 255f);
-                return new Color32(g, g, g, 255);
-            }).ToArray(), size, false);
-        }
-
-        static float[] Join(float[] h, int size, int step, int line)
-        {
-            var next = new float[h.Length];
-            for (int row = 0; row < size; row++)
-                for (int k = 0; k < size; k++)
+            const int step = Photo / Overview;
+            float[] shade = BoxBlur(look.Select(Brightness).ToArray(), Photo, 3);
+            float[] frozen = BoxBlur(icePhoto.Select(c => c.a / 255f).ToArray(), Photo, 1);
+            var picture = new Color32[Overview * Overview];
+            // The game also needs to know where the ice is: nobody leaves footprints on it.
+            var bare = new byte[Overview * Overview];
+            for (int y = 0; y < Overview; y++)
+                for (int x = 0; x < Overview; x++)
                 {
-                    float t = Smooth(0f, size * 0.18f, Mathf.Min(k, size - 1 - k));
-                    float moved = h[row * line + (k + size / 2) % size * step];
-                    next[row * line + k * step] = Mathf.Lerp(moved, h[row * line + k * step], t) / Mathf.Sqrt(t * t + (1f - t) * (1f - t));
+                    int from = (y * step + step / 2) * Photo + x * step + step / 2, to = y * Overview + x;
+                    float patch = Smooth(0.42f, 0.58f, Mathf.PerlinNoise(x * 0.031f + 7f, y * 0.031f + 3f));
+                    byte icy = (byte)(frozen[from] * 255f);
+                    picture[to] = new Color32((byte)(Smooth(0.3f, 0.85f, shade[from]) * 255f), icy, (byte)(patch * 255f), 255);
+                    bare[to] = icy;
                 }
-            return next;
+            SaveImage("MapPicture", picture, Overview, false, TextureWrapMode.Clamp);
+            File.WriteAllBytes($"{Made}/Ice.bytes", bare);
         }
 
         static float[] BoxBlur(float[] from, int size, int reach)
@@ -491,7 +445,7 @@ namespace SnowRoyale.EditorTools
             return Pass(Pass(from, 1, size), size, 1);
         }
 
-        static void SaveImage(string name, Color32[] pixels, int size, bool colour)
+        static void SaveImage(string name, Color32[] pixels, int size, bool colour, TextureWrapMode wrap)
         {
             var texture = new Texture2D(size, size, TextureFormat.RGB24, false);
             texture.SetPixels32(pixels);
@@ -501,7 +455,7 @@ namespace SnowRoyale.EditorTools
             AssetDatabase.ImportAsset(path);
             var importer = (TextureImporter)AssetImporter.GetAtPath(path);
             importer.sRGBTexture = colour;
-            importer.wrapMode = colour ? TextureWrapMode.Clamp : TextureWrapMode.Repeat;
+            importer.wrapMode = wrap;
             importer.maxTextureSize = size;
             importer.mipmapEnabled = true;
             importer.anisoLevel = 2;
@@ -565,6 +519,8 @@ namespace SnowRoyale.EditorTools
             Set(ground, so =>
             {
                 so.FindProperty("heights").objectReferenceValue = AssetDatabase.LoadAssetAtPath<TextAsset>($"{Made}/Heights.bytes");
+                so.FindProperty("ice").objectReferenceValue = AssetDatabase.LoadAssetAtPath<TextAsset>($"{Made}/Ice.bytes");
+                so.FindProperty("iceSize").intValue = Overview;
                 so.FindProperty("size").intValue = Size;
                 so.FindProperty("cell").floatValue = Cell;
                 so.FindProperty("highest").floatValue = Highest();
@@ -581,6 +537,18 @@ namespace SnowRoyale.EditorTools
                 look.shadowCastingMode = ShadowCastingMode.Off;
                 look.receiveShadows = false;
             }
+
+            GameObject prints = Child(map, "Footprints").gameObject;
+            prints.AddComponent<MeshFilter>();
+            var trail = prints.AddComponent<MeshRenderer>();
+            trail.sharedMaterial = FootprintBuilder.Material;
+            trail.shadowCastingMode = ShadowCastingMode.Off;
+            trail.receiveShadows = false;
+            Set(prints.AddComponent<Footprints>(), so =>
+            {
+                so.FindProperty("size").floatValue = FootprintBuilder.Size;
+                so.FindProperty("sun").objectReferenceValue = Object.FindObjectsByType<Light>().First(l => l.type == LightType.Directional);
+            });
 
             Transform edge = Child(map, "Edge");
             for (int i = 0; i < 4; i++)
@@ -701,12 +669,11 @@ namespace SnowRoyale.EditorTools
                 AssetDatabase.CreateAsset(material, path);
             }
             material.SetTexture("_Macro", AssetDatabase.LoadAssetAtPath<Texture2D>($"{Made}/MapPicture.png"));
-            material.SetTexture("_Snow", AssetDatabase.LoadAssetAtPath<Texture2D>($"{Made}/SnowClose.png"));
-            material.SetTexture("_Rock", AssetDatabase.LoadAssetAtPath<Texture2D>($"{Made}/RockClose.png"));
+            material.SetTexture("_Snow", AssetDatabase.LoadAssetAtPath<Texture2D>($"{Source}/Ground/Snow.jpg"));
+            material.SetTexture("_Ice", AssetDatabase.LoadAssetAtPath<Texture2D>($"{Source}/Ground/Ice.jpg"));
             material.SetFloat("_MapSize", Around * 2f);
-            material.SetFloat("_Detail", 0.35f);
-            material.SetFloat("_RockDetail", 1.1f);
-            material.SetFloat("_RockTile", 16f);
+            material.SetFloat("_SnowTile", 7.5f);
+            material.SetFloat("_IceTile", 18f);
             EditorUtility.SetDirty(material);
             return material;
         }

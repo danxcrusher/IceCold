@@ -15,6 +15,9 @@ namespace SnowRoyale
 
         [Tooltip("Heights made by MapBuilder: two bytes for every grid point.")]
         [SerializeField] TextAsset heights;
+        [Tooltip("Where the ice is, made by MapBuilder: one byte for every point.")]
+        [SerializeField] TextAsset ice;
+        [SerializeField] int iceSize;
         [SerializeField] int size;
         [SerializeField] float cell = 2f;
         [SerializeField] float highest = 1f;
@@ -22,6 +25,7 @@ namespace SnowRoyale
         [AutoStaticsCleanup] static GroundMap current;
 
         float[] grid;
+        byte[] frozen;
 
         void Awake()
         {
@@ -29,6 +33,7 @@ namespace SnowRoyale
             grid = new float[size * size];
             for (int i = 0; i < grid.Length; i++)
                 grid[i] = (bytes[i * 2] | bytes[i * 2 + 1] << 8) / 65535f * highest;
+            if (ice != null) frozen = ice.bytes;
             current = this;
         }
 
@@ -44,6 +49,17 @@ namespace SnowRoyale
         {
             at.y = Height(at) + above;
             return at;
+        }
+
+        /// <summary>1 on snow, 0 on ice, and in between along the shore.</summary>
+        public static float Snow(Vector3 at)
+        {
+            if (current == null || current.frozen == null) return 1f;
+            int across = current.iceSize;
+            float scale = across / ((current.size - 1) * current.cell);
+            int x = Mathf.Clamp((int)(at.x * scale + across * 0.5f), 0, across - 1);
+            int z = Mathf.Clamp((int)(at.z * scale + across * 0.5f), 0, across - 1);
+            return 1f - current.frozen[z * across + x] / 255f;
         }
 
         /// <summary>The direction straight out of the slope.</summary>

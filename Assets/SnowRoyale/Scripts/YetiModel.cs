@@ -13,6 +13,8 @@ namespace SnowRoyale
         const float StayRaised = 1.2f, PistolStaysRaised = 0.6f;
         /// <summary>How far apart the feet are at the widest point of a run, in metres.</summary>
         const float FullStride = 1.1f;
+        /// <summary>A sole this far above the snow is taking a step, in metres.</summary>
+        const float LiftedHeight = 0.12f;
         const float PalmFromWrist = 0.11f;
         // How the fingers and palm sit on a gun, for a gun that points forward.
         static readonly Quaternion GripTurn = Quaternion.LookRotation(Vector3.left, new Vector3(0f, -0.35f, 1f));
@@ -42,6 +44,13 @@ namespace SnowRoyale
         [Tooltip("Leans the cheek onto the stock while aiming.")]
         [SerializeField] Vector3 cheekTurn = new Vector3(6f, 4f, -14f);
 
+        [Header("Footprints (filled in by FootprintBuilder)")]
+        [Tooltip("The middle of each sole and the way the toes point, seen from the foot bone.")]
+        [SerializeField] Vector3 leftSole;
+        [SerializeField] Vector3 leftToes;
+        [SerializeField] Vector3 rightSole;
+        [SerializeField] Vector3 rightToes;
+
         Animator animator;
         Transform head, leftFoot, rightFoot;
         WeaponData held;
@@ -56,6 +65,16 @@ namespace SnowRoyale
         float running;
         float fallLeft;
         bool down;
+        Step leftStep, rightStep;
+
+        /// <summary>Remembers one foot between frames, to notice when it lands.</summary>
+        struct Step
+        {
+            public bool Lifted;
+            public bool Landing;
+            public float Height;
+            public Vector3 At, Toes;
+        }
 
         void Awake()
         {
@@ -153,6 +172,36 @@ namespace SnowRoyale
             if (held != null && held.pistol) HoldPistol(up);
             else if (held != null) HoldAtShoulder(up);
             if (held != null && held.shouldered) LeanOnStock(up);
+
+            Tread(leftFoot, leftSole, leftToes, true, ref leftStep);
+            Tread(rightFoot, rightSole, rightToes, false, ref rightStep);
+        }
+
+        void Print(ref Step step, bool left)
+        {
+            step.Lifted = step.Landing = false;
+            if (running > 0.1f) Footprints.Press(step.At, step.Toes, left);
+        }
+
+        /// <summary>Leaves a print when a foot that was in the air stops going down.</summary>
+        void Tread(Transform foot, Vector3 sole, Vector3 toes, bool left, ref Step step)
+        {
+            Vector3 at = foot.TransformPoint(sole);
+            float height = at.y - facing.position.y;
+            if (height > LiftedHeight)
+            {
+                // On a slow phone the whole landing can happen between two pictures, so use where it was last seen.
+                if (step.Landing) Print(ref step, left);
+                step.Lifted = true;
+            }
+            else if (step.Lifted)
+            {
+                step.Landing = true;
+                step.At = at;
+                step.Toes = foot.TransformDirection(toes);
+                if (height >= step.Height - 0.005f) Print(ref step, left);
+            }
+            step.Height = height;
         }
 
         /// <summary>Pistols are carried in the right hand while the left arm is free. The left hand joins in to shoot.</summary>
@@ -263,7 +312,7 @@ namespace SnowRoyale
                 : Quaternion.LookRotation(top, front + right * 0.7f);
             // When the chest swings away, slide the left hand back along the gun instead of letting go.
             Vector3 along = held.support;
-            for (int i = 0; i < 8 && !held.frontHandle && !CanReach(leftHand, gun.position + turn * along, cup); i++) along.z -= held.support.z * 0.08f;
+            for (int i = 0; i < 8 && !CanReach(leftHand, gun.position + turn * along, cup); i++) along.z -= held.support.z * 0.08f;
             Reach(leftHand, gun.position + turn * along, cup, body * new Vector3(-0.35f, -1f, 0f));
         }
 

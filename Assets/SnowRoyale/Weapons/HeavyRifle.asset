@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c49d1670cf102234dbc397a480d19343, type: 3}
+  m_Name: HeavyRifle
+  m_EditorClassIdentifier: Assembly-CSharp::SnowRoyale.WeaponData
+  displayName: Heavy Rifle
+  weaponClass: 12
+  mesh: {fileID: 4300000, guid: 6b0e0c7b88c04ce4eae9f0ee77a0b0f2, type: 2}
+  material: {fileID: 2100000, guid: d8c5d26d6fec322458bd437754af2542, type: 2}
+  pistol: 0
+  shouldered: 1
+  stock: {x: 0, y: 0.075399995, z: -0.38859996}
+  support: {x: 0, y: 0, z: 0.2233}
+  frontHandle: 1
+  aimUp: 0
+  damage: 22
+  pellets: 1
+  spread: 2
+  fireInterval: 0.26
+  magazine: 20
+  reloadTime: 2.4
+  flyPastScreen: 10
+  bulletSpeed: 52
+  blastRadius: 0
+  viewSize: 18
+  cameraLead: 4

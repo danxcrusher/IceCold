@@ -10,7 +10,7 @@ namespace SnowRoyale.EditorTools
     /// <summary>Scatters trees, rocks and crates over the big map. The same number always gives the same map.</summary>
     sealed class MapScenery
     {
-        const string Prefabs = "Assets/SnowRoyale/Prefabs/", Pack = "Assets/SnowRoyale/Map/Source/SnowyAlpine/Trees/";
+        const string Prefabs = "Assets/SnowRoyale/Prefabs/";
         const int ShadowSquares = 9, Around = 12;
 
         readonly Func<float, float, float> height, slope, ice, rock;
@@ -52,18 +52,16 @@ namespace SnowRoyale.EditorTools
             float Hills(Vector2 p) => Woods(p) * Mathf.Clamp01(((p - valley).magnitude - 90f) / 60f);
 
             GameObject Own(string name) => AssetDatabase.LoadAssetAtPath<GameObject>($"{Prefabs}{name}.prefab");
-            foreach (string name in new[] { "Rock", "Crate", "Tree" }) MakeCover($"{Prefabs}{name}.prefab");
+            foreach (string name in new[] { "Rock", "Crate" }) MakeCover($"{Prefabs}{name}.prefab");
             Scatter(Own("Rock"), 210, 5f, 0.8f, 1.5f, 1.55f, 0.75f, p => Open(p) + rock(p.x, p.y), Group("Rocks"));
             Scatter(Own("Crate"), 190, 6f, 1f, 1f, 1.2f, 0.3f, Open, Group("Crates"));
-            Scatter(Own("Tree"), 560, 4f, 0.9f, 1.45f, 1.45f, 0.55f, Woods, Group("Trees"));
-            // Heights in metres. The pack's trees are real size, which would hide the fighters from our high camera.
-            Transform pines = Group("Snowy Pines");
-            Scatter(PackTree("SnowyPineA", 5.2f, 0.4f), 130, 4.2f, 0.85f, 1.25f, 1f, 0.6f, Hills, pines);
-            Scatter(PackTree("SnowyPineB", 5f, 0.4f), 120, 4.2f, 0.85f, 1.25f, 1f, 0.6f, Hills, pines);
-            Scatter(PackTree("SnowyPineC", 5.4f, 0.4f), 110, 4.2f, 0.85f, 1.2f, 1.1f, 0.6f, Hills, pines);
-            Scatter(PackTree("SnowyPineHeavy", 6f, 0.45f), 90, 4.6f, 0.85f, 1.15f, 1.3f, 0.6f, Hills, pines);
-            Scatter(PackTree("BareTreeSnowy", 5f, 0.3f), 60, 4.5f, 0.85f, 1.2f, 0.9f, 0.5f, Open, Group("Bare Trees"));
-            Scatter(PackTree("BareBush", 1.5f, 0f), 90, 3f, 0.8f, 1.3f, 0.6f, 0.6f, Open, Group("Bushes"));
+            // One tree in many sizes, all turned differently. Real trees are taller, but they would hide the fighters.
+            GameObject tree = Plant("SnowTree", TreeBuilder.Tree, 0.4f), bush = Plant("SnowBush", TreeBuilder.Bush, 0f);
+            Transform trees = Group("Trees");
+            Scatter(tree, 560, 4f, 0.7f, 1.05f, 1.45f, 0.55f, Woods, trees);
+            Scatter(tree, 450, 4.3f, 0.95f, 1.35f, 1.45f, 0.6f, Hills, trees);
+            Scatter(tree, 60, 4.5f, 0.9f, 1.25f, 1.45f, 0.5f, Open, trees);
+            Scatter(bush, 90, 3f, 0.8f, 1.3f, 0.95f, 0.6f, Open, Group("Bushes"));
             DrawShadows(shade);
         }
 
@@ -116,37 +114,13 @@ namespace SnowRoyale.EditorTools
             near.Add(new Vector3(p.x, p.y, spacing));
         }
 
-        /// <summary>Makes a prefab from a tree in the pack, at a size that suits the game.</summary>
-        GameObject PackTree(string name, float tall, float trunk)
+        /// <summary>Makes the prefab of a tree, or of a bush, which has no trunk: fighters can walk through it.</summary>
+        GameObject Plant(string name, Mesh mesh, float trunk)
         {
-            var model = AssetDatabase.LoadAssetAtPath<GameObject>($"{Pack}{name}.fbx");
-            var from = model.GetComponentInChildren<MeshRenderer>();
-            Mesh original = from.GetComponent<MeshFilter>().sharedMesh;
-            string meshPath = $"{made}/{name}.asset";
-            var mesh = AssetDatabase.LoadAssetAtPath<Mesh>(meshPath);
-            bool isNew = mesh == null;
-            if (isNew) mesh = new Mesh { name = name };
-
-            // Bake the size and the file's own turn into the points, standing on zero.
-            Vector3[] points = Array.ConvertAll(original.vertices, from.transform.TransformPoint);
-            Vector3[] normals = Array.ConvertAll(original.normals, from.transform.TransformDirection);
-            float low = float.MaxValue, high = float.MinValue;
-            foreach (Vector3 p in points) { low = Mathf.Min(low, p.y); high = Mathf.Max(high, p.y); }
-            float size = tall / (high - low);
-            for (int i = 0; i < points.Length; i++) points[i] = (points[i] - Vector3.up * low) * size;
-            mesh.Clear();
-            mesh.vertices = points;
-            mesh.normals = normals;
-            mesh.uv = original.uv;
-            mesh.triangles = original.triangles;
-            mesh.RecalculateBounds();
-            if (isNew) AssetDatabase.CreateAsset(mesh, meshPath);
-            EditorUtility.SetDirty(mesh);
-
             var go = new GameObject(name);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var look = go.AddComponent<MeshRenderer>();
-            look.sharedMaterial = from.sharedMaterial;
+            look.sharedMaterial = TreeBuilder.Material;
             look.shadowCastingMode = ShadowCastingMode.Off;
             if (trunk > 0f)
             {
@@ -159,7 +133,13 @@ namespace SnowRoyale.EditorTools
             PrefabUtility.SaveAsPrefabAsset(go, path);
             Object.DestroyImmediate(go);
             // Only things with a trunk are big enough to hide behind.
-            if (trunk > 0f) MakeCover(path);
+            if (trunk > 0f)
+            {
+                MakeCover(path);
+                // A white tree over a white yeti hides it even when see-through, so this one turns into green glass.
+                Material ghost = Ghost(TreeBuilder.Material);
+                ghost.SetColor("_BaseColor", new Color(0.35f, 0.55f, 0.47f));
+            }
             return AssetDatabase.LoadAssetAtPath<GameObject>(path);
         }
 
@@ -177,12 +157,6 @@ namespace SnowRoyale.EditorTools
                 float wide = new Vector2(points[i].x, points[i].z).magnitude;
                 if (points[i].y < tall * 0.5f) bottom = Mathf.Max(bottom, wide);
                 if (points[i].y > tall * 0.8f) top = Mathf.Max(top, wide);
-            }
-            // The snowy trees are pictures of a tree on flat cards, so their corners are empty.
-            if (root.GetComponent<MeshRenderer>().sharedMaterials[0].IsKeywordEnabled("_ALPHATEST_ON"))
-            {
-                bottom *= 0.85f;
-                top = bottom * 0.2f;
             }
             if (!root.TryGetComponent(out Cover cover)) cover = root.AddComponent<Cover>();
             var so = new SerializedObject(cover);

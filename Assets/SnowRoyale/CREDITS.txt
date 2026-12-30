@@ -1,15 +1,17 @@
 SnowRoyale - things made by other people
 
-MAP (hills, frozen lake, rocks, snowy pines, bare trees and bushes)
+MAP (hills, frozen lake, and the green of the trees)
 Based on: Alpine 2, from TORCS (https://torcs.sourceforge.net)
 Copyright 2008 Danny Schellhammer, Andrew Sumner
 Licence: Free Art License, https://artlibre.org/licence/lal/en/
 Changes: the terrain, trees and road were separated from the track, centred, converted to FBX, and given new
 material files. Tree lighting normals were changed. For SnowRoyale the road was removed, the hills and lake were
-reshaped and joined with another terrain, and the trees were made smaller.
+reshaped and joined with another terrain. The trees were replaced; only the green of the pines is still used.
 The changed map and tree files (Assets/SnowRoyale/Map) stay under the Free Art License.
 
 TO CHECK WITH A GROWN-UP BEFORE PUBLISHING
 - Mountain terrain and yeti model: made with Rodin by the SnowRoyale team. The free plan may have limits on use.
-- Three snipers, three pistols and two grenade launchers (Assets/SnowRoyale/Weapons/Models/Source): made with Rodin by the SnowRoyale team, same check as above.
-  The blue one looks a lot like a real toy brand's blaster, so check that this is all right. The team chose to keep it blue.
+- Snowy tree and bush (Assets/SnowRoyale/Map/Source/SnowTree): made with Rodin by the SnowRoyale team, same check.
+- Snow and ice pictures (Assets/SnowRoyale/Map/Source/Ground): given by the team. Write down where they came from.
+- Three snipers, three pistols, three rifles and two grenade launchers (Assets/SnowRoyale/Weapons/Models/Source): made with Rodin by the SnowRoyale team, same check as above.
+  The blue sniper looks a lot like a real toy brand's blaster, so check that this is all right. The team chose to keep it blue.

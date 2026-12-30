@@ -7,7 +7,7 @@ namespace SnowRoyale
         // Weapon files and online messages remember these numbers, so never change one or use it again.
         // 1 and 3 belonged to guns that were taken out.
         Pistol = 0, Sniper = 2, LightSniper = 4, MachinePistol = 5, RoyalSniper = 6, QuickPistol = 7,
-        GrenadeLauncher = 8, BigLauncher = 9
+        GrenadeLauncher = 8, BigLauncher = 9, FastRifle = 10, AssaultRifle = 11, HeavyRifle = 12
     }
 
     /// <summary>Balance numbers for one gun. Edit the assets in Assets/SnowRoyale/Weapons to tune them.</summary>
