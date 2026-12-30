@@ -39,6 +39,8 @@ namespace SnowRoyale
         [Min(1)] public int pellets = 1;
         [Tooltip("Total cone width in degrees.")]
         [Range(0f, 60f)] public float spread = 3f;
+        [Tooltip("How many metres one hit pushes somebody back. For grenades this is in the middle of the explosion.")]
+        [Range(0f, Combatant.LongestPush)] public float knockback = 0.2f;
 
         [Header("Handling")]
         [Min(0.02f)] public float fireInterval = 0.28f;
@@ -57,6 +59,16 @@ namespace SnowRoyale
         [Range(12f, 50f)] public float viewSize = 18f;
         [Tooltip("How far the camera slides toward the aim direction.")]
         [Min(0f)] public float cameraLead = 2.5f;
+
+        [Header("Aim help (see AimAssist for the rest)")]
+        [Tooltip("How far away an enemy can be locked or helped with, in metres. It also has to be on the screen.")]
+        [Min(0f)] public float lockRange = 14f;
+        [Tooltip("How quickly the aim turns to a locked enemy. 0 is slow, 1 is quick.")]
+        [Range(0f, 1f)] public float lockStrength = 0.6f;
+        [Tooltip("How far a locked aim points ahead of a running enemy. 0 points at the body, 1 is exactly right for the bullet speed.")]
+        [Range(0f, 1f)] public float lockLead = 0.85f;
+        [Tooltip("How much of the last bit the magnet does for you while you follow an enemy by hand. 0 turns it off.")]
+        [Range(0f, 1f)] public float magnetStrength = 0.4f;
 
         public bool Explodes => blastRadius > 0f;
     }

@@ -60,6 +60,7 @@ namespace SnowRoyale.EditorTools
             WeaponBuilder.Build();
             MapBuilder.PlaceInScene();
             StormBuilder.Build();
+            SoundBuilder.Build();
         }
 
         public static void Build()
@@ -581,6 +582,7 @@ namespace SnowRoyale.EditorTools
             Set(controls, "moveStick", move);
             Set(controls, "aimStick", aim);
             Set(controls, "touchRoot", touch.gameObject);
+            // Afterwards AimBuilder.Build adds the lock and shoot buttons and the mark round enemies.
 
             Vector2 topLeft = Vector2.up, topRight = Vector2.one, top = new Vector2(0.5f, 1f), bottom = new Vector2(0.5f, 0f);
             Text alive = Label("Alive", safe, topLeft, new Vector2(30f, -24f), new Vector2(360f, 50f), 36, TextAnchor.UpperLeft);

@@ -1,0 +1,181 @@
+using Unity.Scripting.LifecycleManagement;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace SnowRoyale
+{
+    /// <summary>Every sound in the game. The files are made by SoundBuilder, one for each name.</summary>
+    public enum Sound
+    {
+        Pistol, Rifle, Sniper, Launcher, Boom, StepA, StepB, StepC, StepIce, Hit, Hurt, Reload, Ready, PickUp, Win, Lose, Wind, Howl, Lock, Unlock, Rumble, Roll
+    }
+
+    /// <summary>
+    /// Plays the sounds. Things on the left of the screen come from the left speaker, and far away things are quiet.
+    /// The M key turns everything off and on.
+    /// </summary>
+    public sealed partial class Sounds : MonoBehaviour
+    {
+        const int Voices = 14;
+        const float FullVolume = 7f;
+        const float SideWidth = 24f;
+        const string OffKey = "SoundOff";
+
+        [SerializeField] AudioClip[] clips;
+        [SerializeField, Range(0f, 1f)] float shots = 0.5f, booms = 0.85f, steps = 0.3f, wind = 0.75f;
+
+        [AutoStaticsCleanup] static Sounds current;
+
+        /// <summary>One long sound on two players. Each is silent when its file starts again, so you never hear the seam.</summary>
+        struct Loop
+        {
+            public AudioSource a, b;
+
+            public void Play(float volume, float pitch)
+            {
+                float half = Mathf.Sin(Mathf.PI * a.time / a.clip.length);
+                a.volume = volume * half * half;
+                b.volume = volume * (1f - half * half);
+                a.pitch = b.pitch = pitch;
+            }
+        }
+
+        readonly AudioSource[] voices = new AudioSource[Voices];
+        readonly float[] startedAt = new float[Voices];
+        Loop breeze, howl, rumble;
+        Vector3 ears;
+        float hurtAt, hitAt;
+
+        void Awake()
+        {
+            current = this;
+            for (int i = 0; i < Voices; i++) voices[i] = Speaker(null);
+            breeze = MakeLoop(Sound.Wind);
+            howl = MakeLoop(Sound.Howl);
+            rumble = MakeLoop(Sound.Rumble);
+            AudioListener.volume = PlayerPrefs.GetInt(OffKey, 0) == 1 ? 0f : 1f;
+        }
+
+        void OnDestroy() { if (current == this) current = null; }
+
+        AudioSource Speaker(AudioClip clip)
+        {
+            var source = gameObject.AddComponent<AudioSource>();
+            source.playOnAwake = false;
+            source.spatialBlend = 0f;
+            source.clip = clip;
+            return source;
+        }
+
+        Loop MakeLoop(Sound sound)
+        {
+            var loop = new Loop { a = Speaker(clips[(int)sound]), b = Speaker(clips[(int)sound]) };
+            loop.a.loop = loop.b.loop = true;
+            loop.a.volume = loop.b.volume = 0f;
+            loop.a.Play();
+            loop.b.time = loop.b.clip.length * 0.5f;
+            loop.b.Play();
+            return loop;
+        }
+
+        void Update()
+        {
+            Keyboard keys = Keyboard.current;
+            if (keys == null || !keys.mKey.wasPressedThisFrame) return;
+            bool off = AudioListener.volume > 0f;
+            AudioListener.volume = off ? 0f : 1f;
+            PlayerPrefs.SetInt(OffKey, off ? 1 : 0);
+        }
+
+        /// <summary>Called every frame with the spot in the middle of the screen.</summary>
+        /// <param name="deep">0 in the safe circle, 1 in the storm.</param>
+        /// <param name="near">0 far from the storm, 1 at its edge.</param>
+        /// <param name="power">How hard it blows, 0 to 1.</param>
+        public static void Weather(Vector3 middle, float deep, float near, float power)
+        {
+            if (current == null) return;
+            current.ears = middle;
+            float storm = Mathf.Max(deep, near * 0.35f) * (0.6f + 0.4f * power);
+            current.breeze.Play(current.wind * Mathf.Lerp(0.14f, 1f, storm), 0.9f + 0.25f * storm);
+            // The avalanche roars at its front, and loudest while it moves.
+            current.rumble.Play(current.wind * near * near * Mathf.Lerp(0.3f, 1.2f, power), 0.85f + 0.2f * power);
+            current.howl.Play(current.wind * 0.45f * storm, 0.85f + 0.3f * storm * power);
+        }
+
+        public static void Shot(WeaponData weapon, Vector3 at, bool mine)
+        {
+            if (current == null) return;
+            float punch = weapon.damage * weapon.pellets;
+            Sound sound = weapon.Explodes ? Sound.Launcher : weapon.pistol ? Sound.Pistol : punch >= 35f ? Sound.Sniper : Sound.Rifle;
+            // Heavier guns of the same kind sound lower.
+            float pitch = weapon.Explodes ? 1f : weapon.pistol ? Mathf.Lerp(1.2f, 0.85f, punch / 40f)
+                : sound == Sound.Sniper ? Mathf.Lerp(1.15f, 0.85f, (punch - 40f) / 40f) : Mathf.Lerp(1.25f, 0.85f, (punch - 8f) / 16f);
+            current.Play(sound, at, current.shots * (mine ? 1f : 0.85f), 48f, pitch);
+        }
+
+        public static void Boom(Vector3 at)
+        {
+            if (current != null) current.Play(Sound.Boom, at, current.booms, 65f, 1f);
+        }
+
+        /// <param name="snow">1 in snow, 0 on ice.</param>
+        public static void Step(Vector3 at, float snow)
+        {
+            if (current == null) return;
+            Sound sound = snow < 0.5f ? Sound.StepIce : Sound.StepA + Random.Range(0, 3);
+            current.Play(sound, at, current.steps, 16f, 1f);
+        }
+
+        /// <summary>A body rolls through the snow.</summary>
+        public static void Roll(Vector3 at)
+        {
+            if (current != null) current.Play(Sound.Roll, at, current.steps * 1.8f, 22f, 1f);
+        }
+
+        /// <summary>We hit somebody.</summary>
+        public static void Hit(Vector3 at)
+        {
+            if (current == null || Time.unscaledTime < current.hitAt) return;
+            current.hitAt = Time.unscaledTime + 0.05f;
+            current.Play(Sound.Hit, at, 0.4f, 60f, 1f);
+        }
+
+        /// <summary>Somebody hit us.</summary>
+        public static void Hurt(Vector3 at)
+        {
+            if (current == null || Time.unscaledTime < current.hurtAt) return;
+            current.hurtAt = Time.unscaledTime + 0.12f;
+            current.Play(Sound.Hurt, at, 0.6f, 60f, 1f);
+        }
+
+        /// <summary>For things that only happen to the player: guns, winning and losing.</summary>
+        public static void Note(Sound sound, float volume = 0.5f)
+        {
+            if (current != null) current.Play(sound, current.ears, volume, 100f, 1f);
+        }
+
+        void Play(Sound sound, Vector3 at, float volume, float reach, float pitch)
+        {
+            float x = at.x - ears.x, z = at.z - ears.z;
+            float far = Mathf.InverseLerp(reach, FullVolume, Mathf.Sqrt(x * x + z * z));
+            volume *= far * far;
+            if (volume < 0.01f) return;
+
+            // Use a free player, or else the one that began longest ago.
+            int best = 0;
+            for (int i = 0; i < Voices; i++)
+            {
+                if (!voices[i].isPlaying) { best = i; break; }
+                if (startedAt[i] < startedAt[best]) best = i;
+            }
+            startedAt[best] = Time.unscaledTime;
+            AudioSource voice = voices[best];
+            voice.clip = clips[(int)sound];
+            voice.volume = volume;
+            voice.panStereo = Mathf.Clamp(x / SideWidth, -0.8f, 0.8f);
+            // Never exactly the same twice, except for music.
+            voice.pitch = sound >= Sound.PickUp && sound != Sound.Roll ? pitch : pitch * Random.Range(0.94f, 1.06f);
+            voice.Play();
+        }
+    }
+}

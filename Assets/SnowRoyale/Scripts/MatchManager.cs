@@ -33,6 +33,7 @@ namespace SnowRoyale
         [SerializeField] Storm storm;
         [SerializeField] CameraRig cameraRig;
         [SerializeField] PlayerControls controls;
+        [SerializeField] AimAssist assist;
         [SerializeField] Hud hud;
         [SerializeField] OnlineSession online;
 
@@ -78,7 +79,8 @@ namespace SnowRoyale
 
             bullets.Init(this);
             grenades.Init(this);
-            controls.Init();
+            assist.Init(this);
+            controls.Init(assist);
             BuildOfflineWorld();
             hud.Init(this);
         }
@@ -113,6 +115,7 @@ namespace SnowRoyale
             bullets.Clear();
             grenades.Clear();
             loot.Clear();
+            assist.Forget();
             Player = null;
             AliveCount = TotalCount = 0;
         }
@@ -151,7 +154,7 @@ namespace SnowRoyale
         /// <summary>Takes the gun the player is standing on.</summary>
         public void SwapWeapon()
         {
-            if (State == MatchState.Running && Player != null && Player.IsAlive) loot.TryTake(Player);
+            if (State == MatchState.Running && Player != null && Player.IsAlive && (Player.Roll == null || !Player.Roll.Active)) loot.TryTake(Player);
         }
 
         void Update()
@@ -171,9 +174,10 @@ namespace SnowRoyale
         {
             if (Player.IsAlive)
             {
-                controls.Drive(Player, cameraRig);
+                controls.Drive(Player, cameraRig, dt);
                 if (controls.SwapPressed || Player.Weapon.weaponClass == WeaponClass.Pistol) SwapWeapon();
             }
+            else assist.Forget();
 
             float time = Time.time;
             Vector3 focus = Player.Position;
@@ -382,6 +386,7 @@ namespace SnowRoyale
         /// <summary>One pull of the trigger, ours or somebody else's. Only grenades use the distance.</summary>
         public void Shoot(Combatant shooter, Vector3 origin, Vector3 aim, float distance, WeaponData weapon, int seed)
         {
+            Sounds.Shot(weapon, origin, shooter == Player);
             if (weapon.Explodes) grenades.Launch(shooter, origin, aim, distance, weapon);
             else bullets.FireShot(shooter, origin, aim, weapon, seed);
         }
@@ -403,6 +408,17 @@ namespace SnowRoyale
         public Combatant FindByCollider(Collider body) =>
             byCollider.TryGetValue(body, out Combatant fighter) ? fighter : null;
 
+        /// <summary>True when no hill, tree, rock or wall is between two fighters. Other fighters do not count.</summary>
+        public bool CanSee(Combatant from, Combatant to)
+        {
+            Vector3 eye = from.Position + Vector3.up * Combatant.MuzzleHeight;
+            Vector3 way = to.Position + Vector3.up * Combatant.MuzzleHeight - eye;
+            if (GroundMap.RidgeBetween(eye, eye + way)) return false;
+            return !Physics.Raycast(eye, way.normalized, out RaycastHit hit, way.magnitude,
+                       Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+                   || FindByCollider(hit.collider) != null;
+        }
+
         public Vector3 RandomPointInNextZone()
         {
             Vector2 p = Random.insideUnitCircle * Mathf.Max(2f, storm.NextRadius * 0.9f);
@@ -415,6 +431,9 @@ namespace SnowRoyale
         void SetState(MatchState next)
         {
             State = next;
+            if (next != MatchState.Running) assist.Forget();
+            if (next == MatchState.Won) Sounds.Note(Sound.Win);
+            else if (next == MatchState.Lost) Sounds.Note(Sound.Lose);
             StateChanged?.Invoke(next);
         }
 

@@ -24,6 +24,8 @@ namespace SnowRoyale.EditorTools
         const float MapHalf = 270f;
         const float Around = 300f;
         const float Cell = 2f;
+        /// <summary>The layer for everything that lies flat on the ground. The ice does not mirror it.</summary>
+        public const int OnGround = 4;
         const int Size = 301, Chunks = 10, ChunkCells = 30;
         const int Photo = 2048, Overview = 1024;
 
@@ -323,9 +325,24 @@ namespace SnowRoyale.EditorTools
                 float edge = Mathf.Max(Mathf.Abs(at.x), Mathf.Abs(at.y));
                 land[i] += Smooth(MapHalf - 2f, MapHalf + 14f, edge) * EdgeCliff;
             }
+            for (int i = 0; i < land.Length; i++) land[i] += Drift(Spot(i)) * (1f - Smooth(0.02f, 0.5f, shore[i]));
             float bottom = land.Min();
             for (int i = 0; i < land.Length; i++) land[i] -= bottom;
         }
+
+        /// <summary>Snow drifts made of noise, in metres. The wind stretches them out along its own direction.</summary>
+        static float Drift(Vector2 at)
+        {
+            float along = -at.x * 0.952f + at.y * 0.305f, across = at.x * 0.305f + at.y * 0.952f;
+            across += (Mathf.PerlinNoise(at.x / 60f + 40f, at.y / 60f + 40f) - 0.5f) * 26f;
+            float ridge = 1f - Mathf.Abs(Mathf.PerlinNoise(along / 46f + 90f, across / 19f + 90f) * 2f - 1f);
+            float lump = Mathf.PerlinNoise(at.x / 11f + 70f, at.y / 11f + 70f);
+            return ridge * ridge * 1.1f + lump * 0.45f;
+        }
+
+        /// <summary>1 where fresh snow has collected. It covers about a sixth of the map.</summary>
+        static float Fresh(Vector2 at) =>
+            Smooth(0.54f, 0.66f, Mathf.PerlinNoise(at.x / 34f + 20f, at.y / 34f + 20f) * 0.75f + Mathf.PerlinNoise(at.x / 9f + 60f, at.y / 9f + 60f) * 0.25f);
 
         static bool Settle(int a, int b, float most)
         {
@@ -401,24 +418,26 @@ namespace SnowRoyale.EditorTools
         static bool IsIce(Color32 c) => !(c.r > 200 && c.g < 90 && c.b > 200);
         static float Brightness(Color32 c) => (c.r * 0.3f + c.g * 0.59f + c.b * 0.11f) / 255f;
 
-        /// <summary>One picture of the whole map: the Rodin snow, with the Alpine rocks and lake laid into it.</summary>
-        /// <summary>One small picture of the whole map. Red: light and shade, green: ice, blue: patches.</summary>
+        /// <summary>One small picture of the whole map. Red: light and shade, green: ice, blue: patches, alpha: deep snow.</summary>
         static void SaveOverview(Color32[] look, Color32[] icePhoto)
         {
             const int step = Photo / Overview;
             float[] shade = BoxBlur(look.Select(Brightness).ToArray(), Photo, 3);
             float[] frozen = BoxBlur(icePhoto.Select(c => c.a / 255f).ToArray(), Photo, 1);
             var picture = new Color32[Overview * Overview];
-            // The game also needs to know where the ice is: nobody leaves footprints on it.
-            var bare = new byte[Overview * Overview];
+            // The game also needs to know where the ice and the deep snow are: ice is slippery and deep snow is slow.
+            var bare = new byte[Overview * Overview * 2];
             for (int y = 0; y < Overview; y++)
                 for (int x = 0; x < Overview; x++)
                 {
                     int from = (y * step + step / 2) * Photo + x * step + step / 2, to = y * Overview + x;
                     float patch = Smooth(0.42f, 0.58f, Mathf.PerlinNoise(x * 0.031f + 7f, y * 0.031f + 3f));
                     byte icy = (byte)(frozen[from] * 255f);
-                    picture[to] = new Color32((byte)(Smooth(0.3f, 0.85f, shade[from]) * 255f), icy, (byte)(patch * 255f), 255);
-                    bare[to] = icy;
+                    var at = new Vector2((x + 0.5f) / Overview - 0.5f, (y + 0.5f) / Overview - 0.5f) * (Around * 2f);
+                    byte fresh = (byte)(Fresh(at) * (1f - Mathf.Clamp01(frozen[from] * 3f)) * 255f);
+                    picture[to] = new Color32((byte)(Smooth(0.3f, 0.85f, shade[from]) * 255f), icy, (byte)(patch * 255f), fresh);
+                    bare[to * 2] = icy;
+                    bare[to * 2 + 1] = fresh;
                 }
             SaveImage("MapPicture", picture, Overview, false, TextureWrapMode.Clamp);
             File.WriteAllBytes($"{Made}/Ice.bytes", bare);
@@ -447,7 +466,7 @@ namespace SnowRoyale.EditorTools
 
         static void SaveImage(string name, Color32[] pixels, int size, bool colour, TextureWrapMode wrap)
         {
-            var texture = new Texture2D(size, size, TextureFormat.RGB24, false);
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
             texture.SetPixels32(pixels);
             string path = $"{Made}/{name}.png";
             File.WriteAllBytes(path, texture.EncodeToPNG());
@@ -467,6 +486,8 @@ namespace SnowRoyale.EditorTools
         {
             string path = $"{Made}/GroundPieces.asset";
             AssetDatabase.DeleteAsset(path);
+            // How far a spot lies below the land around it says how little of the sky it sees.
+            float[] around = Blur(land, 5);
             for (int cz = 0; cz < Chunks; cz++)
                 for (int cx = 0; cx < Chunks; cx++)
                 {
@@ -484,7 +505,8 @@ namespace SnowRoyale.EditorTools
                             float left = land[gz * Size + Mathf.Max(0, gx - 1)], right = land[gz * Size + Mathf.Min(Size - 1, gx + 1)];
                             float down = land[Mathf.Max(0, gz - 1) * Size + gx], up = land[Mathf.Min(Size - 1, gz + 1) * Size + gx];
                             normals[v] = new Vector3(left - right, Cell * 2f, down - up).normalized;
-                            colors[v] = new Color32((byte)(Mathf.Clamp01(rock[i]) * 255f), (byte)(Mathf.Clamp01(ice[i]) * 255f), 0, 255);
+                            colors[v] = new Color32((byte)(Mathf.Clamp01(rock[i]) * 255f), (byte)(Mathf.Clamp01(ice[i]) * 255f),
+                                (byte)(Mathf.Clamp(1f - (around[i] - land[i]) * 0.55f, 0.55f, 1f) * 255f), 255);
                             if (x == ChunkCells || z == ChunkCells) continue;
                             // The same corner-to-corner cut as GroundMap.Sample.
                             triangles.AddRange(new[] { v, v + side + 1, v + 1, v, v + side, v + side + 1 });
@@ -506,6 +528,7 @@ namespace SnowRoyale.EditorTools
         public static void PlaceInScene()
         {
             LoadLand();
+            if (SnowBuilder.Picture == null) SnowBuilder.Build();
             UnityEngine.SceneManagement.Scene scene = EditorSceneManager.GetActiveScene();
             if (scene.path != ScenePath) throw new System.InvalidOperationException("Open the Arena scene first.");
             foreach (string name in new[] { "Ground", "Map Edge", "Scenery", "Map" })
@@ -531,14 +554,16 @@ namespace SnowRoyale.EditorTools
             foreach (Mesh mesh in AssetDatabase.LoadAllAssetsAtPath($"{Made}/GroundPieces.asset").OfType<Mesh>().OrderBy(m => m.name))
             {
                 Transform piece = Child(pieces, mesh.name);
+                piece.gameObject.layer = OnGround;
                 piece.gameObject.AddComponent<MeshFilter>().sharedMesh = mesh;
                 var look = piece.gameObject.AddComponent<MeshRenderer>();
                 look.sharedMaterial = snow;
                 look.shadowCastingMode = ShadowCastingMode.Off;
-                look.receiveShadows = false;
+                look.receiveShadows = true;
             }
 
             GameObject prints = Child(map, "Footprints").gameObject;
+            prints.layer = OnGround;
             prints.AddComponent<MeshFilter>();
             var trail = prints.AddComponent<MeshRenderer>();
             trail.sharedMaterial = FootprintBuilder.Material;
@@ -548,6 +573,12 @@ namespace SnowRoyale.EditorTools
             {
                 so.FindProperty("size").floatValue = FootprintBuilder.Size;
                 so.FindProperty("sun").objectReferenceValue = Object.FindObjectsByType<Light>().First(l => l.type == LightType.Directional);
+            });
+
+            Set(Child(map, "Snow Spray").gameObject.AddComponent<SnowSpray>(), so =>
+            {
+                so.FindProperty("piece").objectReferenceValue = AssetDatabase.LoadAssetAtPath<Mesh>("Assets/SnowRoyale/Art/BlastChunk.asset");
+                so.FindProperty("paint").objectReferenceValue = AssetDatabase.LoadAssetAtPath<Material>("Assets/SnowRoyale/Art/Blast.mat");
             });
 
             Transform edge = Child(map, "Edge");
@@ -585,6 +616,7 @@ namespace SnowRoyale.EditorTools
                 }
             });
             LoosenShadows();
+            LightBuilder.PlaceInScene();
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene);
             AssetDatabase.SaveAssets();
@@ -671,6 +703,7 @@ namespace SnowRoyale.EditorTools
             material.SetTexture("_Macro", AssetDatabase.LoadAssetAtPath<Texture2D>($"{Made}/MapPicture.png"));
             material.SetTexture("_Snow", AssetDatabase.LoadAssetAtPath<Texture2D>($"{Source}/Ground/Snow.jpg"));
             material.SetTexture("_Ice", AssetDatabase.LoadAssetAtPath<Texture2D>($"{Source}/Ground/Ice.jpg"));
+            material.SetTexture("_Bumps", SnowBuilder.Picture);
             material.SetFloat("_MapSize", Around * 2f);
             material.SetFloat("_SnowTile", 7.5f);
             material.SetFloat("_IceTile", 18f);

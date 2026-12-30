@@ -22,11 +22,11 @@ namespace SnowRoyale
         /// Only games with the same number meet online. Raise it whenever a change means that an older app
         /// would not understand a newer one: other messages, other weapons, or another map.
         /// </summary>
-        const string OnlineVersion = "3";
+        const string OnlineVersion = "5";
 
         [SerializeField, Range(2, 30)] int maxPlayers = 30;
         [Tooltip("How many seconds a new room waits for more people before it starts.")]
-        [SerializeField, Range(3f, 60f)] float lobbySeconds = 30f;
+        [SerializeField, Range(3f, 60f)] float lobbySeconds = 10f;
 
         ISession session;
         bool busy;
@@ -75,9 +75,10 @@ namespace SnowRoyale
         {
             // After a restart the old connection object can clear this while the new one is already here.
             if (NetworkManager.Singleton == null) FindAnyObjectByType<NetworkManager>().SetSingleton();
-            // Web browsers can only talk to the server this way.
-            if (Application.platform == RuntimePlatform.WebGLPlayer)
-                NetworkManager.Singleton.GetComponent<UnityTransport>().UseWebSockets = true;
+#if UNITY_WEBGL
+            // Web browsers can only talk to the server this way. The Editor does the same while it is set to web.
+            NetworkManager.Singleton.GetComponent<UnityTransport>().UseWebSockets = true;
+#endif
 
             if (UnityServices.State != ServicesInitializationState.Initialized) await UnityServices.InitializeAsync();
             if (!AuthenticationService.Instance.IsSignedIn) await AuthenticationService.Instance.SignInAnonymouslyAsync();

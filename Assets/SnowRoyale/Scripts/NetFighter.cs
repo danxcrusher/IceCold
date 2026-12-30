@@ -14,7 +14,7 @@ namespace SnowRoyale
         [SerializeField] bool isBot;
 
         readonly NetworkVariable<FixedString32Bytes> sharedName = new(writePerm: NetworkVariableWritePermission.Owner);
-        readonly NetworkVariable<byte> sharedHealth = new(100, writePerm: NetworkVariableWritePermission.Owner);
+        readonly NetworkVariable<byte> sharedHealth = new(150, writePerm: NetworkVariableWritePermission.Owner);
         readonly NetworkVariable<byte> sharedWeapon = new(writePerm: NetworkVariableWritePermission.Owner);
 
         /// <summary>Stopping is said a few times, because a movement message may get lost.</summary>
@@ -101,11 +101,30 @@ namespace SnowRoyale
             if (match != null) match.ShowShot(fighter, origin, aim, (WeaponClass)weapon, seed);
         }
 
-        /// <summary>Tells the owner of this fighter that a bullet hit it.</summary>
-        [Rpc(SendTo.Owner, InvokePermission = RpcInvokePermission.Everyone)]
-        public void HitRpc(float damage, ulong attackerId)
+        /// <summary>Starts a dodge roll on every other screen, at the moment its movement is shown there.</summary>
+        [Rpc(SendTo.NotMe, InvokePermission = RpcInvokePermission.Owner)]
+        public void RollRpc(Vector3 way)
         {
-            if (match != null) fighter.TakeDamage(damage, match.FindOnline(attackerId));
+            if (match != null) fighter.ShowRoll(way, motion.Delay);
+        }
+
+        /// <summary>
+        /// Tells the owner of this fighter that a bullet hit it. There is no referee computer that sees every bullet, so
+        /// the owner checks that the message comes from the attacker's own game and that the gun can do such a thing.
+        /// </summary>
+        [Rpc(SendTo.Owner, InvokePermission = RpcInvokePermission.Everyone)]
+        public void HitRpc(float damage, ulong attackerId, Vector2 push, RpcParams info = default)
+        {
+            if (match == null) return;
+            Combatant attacker = match.FindOnline(attackerId);
+            if (attacker == null || attacker == fighter) return;
+            if (attacker.Net.OwnerClientId != info.Receive.SenderClientId || !attacker.CouldHit(fighter, damage))
+            {
+                if (Debug.isDebugBuild) Debug.LogWarning($"Ignored a hit of {damage} by {attacker.DisplayName} from {info.Receive.SenderClientId}");
+                return;
+            }
+            fighter.TakeDamage(damage, attacker);
+            fighter.Push(Vector3.ClampMagnitude(new Vector3(push.x, 0f, push.y), attacker.StrongestPush));
         }
     }
 }

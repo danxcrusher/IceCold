@@ -80,6 +80,9 @@ namespace SnowRoyale
 
         public void Forget() { count = 0; clock = null; }
 
+        /// <summary>How late this fighter is shown, in seconds.</summary>
+        public float Delay => clock != null ? clock.Delay : 0f;
+
         /// <param name="shownNow">Where the fighter is on our screen, so that it glides to its new path.</param>
         public void Add(SenderClock sender, double time, Vector2 spot, float yaw, Vector2 shownNow)
         {

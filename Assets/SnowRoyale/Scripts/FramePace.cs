@@ -22,8 +22,10 @@ namespace SnowRoyale
         // What this phone could handle in the last match, so the next one starts smooth. Zero before the first.
         [AutoStaticsCleanup] static int knownTarget;
         [AutoStaticsCleanup] static int knownSharp;
+        [AutoStaticsCleanup] static int knownExtras;
 
         int sharp;
+        int extras;
         bool limit;
         float waitUntil, windowTime, before;
         int windowFrames, slowWindows;
@@ -38,12 +40,14 @@ namespace SnowRoyale
         {
             RuntimePlatform platform = Application.platform;
             bool phone = platform == RuntimePlatform.Android || platform == RuntimePlatform.IPhonePlayer;
+            extras = 2;
             if (phone) Watch(ScreenSpeed(), SystemInfo.systemMemorySize, true);
             // A browser already draws in step with the screen, so only the sharpness can change.
             else if (platform == RuntimePlatform.WebGLPlayer) Watch(60, SystemInfo.systemMemorySize, false);
             // Without a limit a computer draws as fast as it can, which only makes it hot and slow.
             else if (Application.isEditor) Application.targetFrameRate = Target = 60;
             else QualitySettings.vSyncCount = 1;
+            SnowLight.SetExtras(extras);
         }
 
         /// <param name="setSpeed">False when something else decides the speed.</param>
@@ -54,11 +58,15 @@ namespace SnowRoyale
             SetTarget(strong && screenSpeed >= 110 ? 120 : strong && screenSpeed >= 85 ? 90 : 60);
             // 720 is sharp enough for the small, cheap screens these phones have.
             SetSharpness(strong ? 0 : middle ? 1 : 2);
+            // Only phones with plenty of power begin with every light effect, and a web page never does.
+            extras = setSpeed && memory >= 7500 ? 2 : strong || !setSpeed && !Application.isMobilePlatform ? 1 : 0;
             if (knownTarget > 0)
             {
                 SetTarget(knownTarget);
                 SetSharpness(knownSharp);
+                extras = knownExtras;
             }
+            SnowLight.SetExtras(extras);
             waitUntil = Time.unscaledTime + Settling;
             watching = true;
         }
@@ -108,7 +116,15 @@ namespace SnowRoyale
         {
             // If fewer pixels made no difference last time, the phone's brain is the slow part and not its graphics.
             bool useless = before > 0f && average > before * 0.93f;
-            if (CanDrawLess() && !useless)
+            // Beautiful light is the first thing to go. Smooth play matters more.
+            if (extras > 0)
+            {
+                extras--;
+                SnowLight.SetExtras(extras);
+                // Changing the light also changes how the picture is made, so the sharpness has to be set again.
+                SetSharpness(sharp);
+            }
+            else if (CanDrawLess() && !useless)
             {
                 before = average;
                 do SetSharpness(sharp + 1); while (Scale >= 1f && CanDrawLess());
@@ -122,6 +138,7 @@ namespace SnowRoyale
             }
             knownTarget = Target;
             knownSharp = sharp;
+            knownExtras = extras;
             Restart(0.5f);
         }
 

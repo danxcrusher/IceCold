@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>{{{ PRODUCT_NAME }}}</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #dfe9f5; font-family: system-ui, "Segoe UI", Arial, sans-serif; }
+  #game { display: block; width: 100%; height: 100%; outline: none; touch-action: none; background: #dfe9f5; }
+  #loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px;
+    padding: 24px; box-sizing: border-box; text-align: center; color: #1f3350; background: linear-gradient(#b9cde6, #f3f8fd); }
+  #loading h1 { margin: 0; font-size: clamp(36px, 9vw, 84px); letter-spacing: 1px; }
+  #loading p { margin: 0; font-size: 18px; line-height: 1.5; }
+  #track { width: min(420px, 80vw); height: 16px; border-radius: 8px; overflow: hidden; background: #ffffff; }
+  #bar { width: 0; height: 100%; background: #ff8c2e; }
+</style>
+</head>
+<body>
+<canvas id="game" tabindex="-1"></canvas>
+<div id="loading">
+  <h1>{{{ PRODUCT_NAME }}}</h1>
+  <div id="track"><div id="bar"></div></div>
+  <p id="note">Loading the snow...</p>
+  <p id="keys"></p>
+</div>
+<script>
+  // Unity 6.7 stops at the first touch in browsers that can pause web code (JSPI). Only WebGPU games need that, and this
+  // one uses WebGL, so make Unity take the way it takes in all other browsers. Try without this after a Unity update.
+  WebAssembly.promising = WebAssembly.Suspending = undefined;
+  const canvas = document.querySelector("#game"), loading = document.querySelector("#loading");
+  const bar = document.querySelector("#bar"), note = document.querySelector("#note");
+  const phone = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+  document.querySelector("#keys").innerHTML = phone
+    ? "Left stick: move. Right stick: aim and shoot.<br>Blue button: roll. Round target button: lock an enemy.<br>Turn your phone sideways to see more."
+    : "WASD: move. Mouse: aim and shoot. Space: roll.<br>Right mouse button: lock an enemy. E: take a gun. R: reload.";
+  const fail = why => { note.textContent = "The game could not start. " + why; };
+  // Right clicks and the space bar belong to the game, not to the page.
+  canvas.addEventListener("contextmenu", e => e.preventDefault());
+
+  const script = document.createElement("script");
+  script.src = "Build/{{{ LOADER_FILENAME }}}";
+  script.onerror = () => fail("Check your internet and load the page again.");
+  script.onload = () => createUnityInstance(canvas, {
+    dataUrl: "Build/{{{ DATA_FILENAME }}}",
+    frameworkUrl: "Build/{{{ FRAMEWORK_FILENAME }}}",
+#if USE_WASM
+    codeUrl: "Build/{{{ CODE_FILENAME }}}",
+#endif
+#if SYMBOLS_FILENAME
+    symbolsUrl: "Build/{{{ SYMBOLS_FILENAME }}}",
+#endif
+    streamingAssetsUrl: "StreamingAssets",
+    companyName: {{{ JSON.stringify(COMPANY_NAME) }}},
+    productName: {{{ JSON.stringify(PRODUCT_NAME) }}},
+    productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}},
+    // More pixels than this only makes phones hot.
+    devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2),
+  }, done => { bar.style.width = Math.round(done * 100) + "%"; })
+    .then(() => { loading.remove(); canvas.focus(); })
+    .catch(error => fail(String(error)));
+  document.body.appendChild(script);
+</script>
+</body>
+</html>

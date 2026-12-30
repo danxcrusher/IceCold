@@ -15,6 +15,8 @@ namespace SnowRoyale
         const float FullStride = 1.1f;
         /// <summary>A sole this far above the snow is taking a step, in metres.</summary>
         const float LiftedHeight = 0.12f;
+        /// <summary>How far the feet go down into deep snow, in metres.</summary>
+        const float SinkDepth = 0.2f;
         const float PalmFromWrist = 0.11f;
         // How the fingers and palm sit on a gun, for a gun that points forward.
         static readonly Quaternion GripTurn = Quaternion.LookRotation(Vector3.left, new Vector3(0f, -0.35f, 1f));
@@ -63,8 +65,11 @@ namespace SnowRoyale
         Vector3 velocity;
         float legYaw;
         float running;
+        float sink;
         float fallLeft;
         bool down;
+        Transform chest, upperChest, leftThigh, rightThigh, leftToe, rightToe;
+        float nextPuff;
         Step leftStep, rightStep;
 
         /// <summary>Remembers one foot between frames, to notice when it lands.</summary>
@@ -75,6 +80,9 @@ namespace SnowRoyale
             public float Height;
             public Vector3 At, Toes;
         }
+
+        public DodgeRoll Roll { get; set; }
+        bool IsRolling => Roll != null && Roll.Active;
 
         void Awake()
         {
@@ -87,6 +95,12 @@ namespace SnowRoyale
                 if (bone.name == "LeftFoot") leftFoot = bone;
                 if (bone.name == "RightFoot") rightFoot = bone;
             }
+            leftThigh = leftFoot.parent.parent;
+            rightThigh = rightFoot.parent.parent;
+            leftToe = leftFoot.GetChild(0);
+            rightToe = rightFoot.GetChild(0);
+            upperChest = Chest(rightHand);
+            chest = upperChest.parent;
             lastPosition = facing.position;
             // Without this every yeti would step at exactly the same time.
             animator.Play(0, 0, Random.value);
@@ -114,6 +128,7 @@ namespace SnowRoyale
             down = true;
             fallLeft = FallSeconds;
             transform.localRotation = Quaternion.identity;
+            transform.localPosition = Vector3.zero;
             animator.SetLayerWeight(1, 0f);
             animator.CrossFade(Fall, 0.08f, 0);
         }
@@ -149,8 +164,12 @@ namespace SnowRoyale
                     direction = -1f;
                 }
             }
-            legYaw = Mathf.LerpAngle(legYaw, yaw, 1f - Mathf.Exp(-12f * dt));
+            // In a roll the whole body faces where it aims, only a little turned into the roll.
+            if (IsRolling && Roll.Progress < 0.7f) yaw = Roll.Turn;
+            legYaw = Mathf.LerpAngle(legYaw, yaw, 1f - Mathf.Exp(-(IsRolling ? 18f : 12f) * dt));
             transform.localRotation = Quaternion.Euler(0f, legYaw, 0f);
+            sink = Mathf.MoveTowards(sink, SinkDepth * GroundMap.Deep(facing.position), dt * 0.8f);
+            transform.localPosition = Vector3.down * sink;
             running = Mathf.Clamp01(speed / 3f);
             animator.SetFloat(Speed, running);
             animator.SetFloat(Pace, direction * Mathf.Max(0.6f, speed / runSpeed));
@@ -161,7 +180,11 @@ namespace SnowRoyale
             // Turn the chest back, so it keeps pointing where the fighter aims.
             // Off screen the animation pauses, so turning it there would add up and spin the chest round.
             if (!look.isVisible) return;
-            if (shadow != null) shadow.rotation = Quaternion.FromToRotation(Vector3.up, GroundMap.Normal(facing.position));
+            if (shadow != null)
+            {
+                if (shadow.gameObject.activeSelf == SnowLight.RealShadows) shadow.gameObject.SetActive(!SnowLight.RealShadows);
+                shadow.rotation = Quaternion.FromToRotation(Vector3.up, GroundMap.Normal(facing.position));
+            }
             if (down) return;
             spine.rotation = Quaternion.AngleAxis(-legYaw, Vector3.up) * spine.rotation;
 
@@ -173,8 +196,82 @@ namespace SnowRoyale
             else if (held != null) HoldAtShoulder(up);
             if (held != null && held.shouldered) LeanOnStock(up);
 
+            if (IsRolling)
+            {
+                RollOver();
+                leftStep = rightStep = default;
+                return;
+            }
             Tread(leftFoot, leftSole, leftToes, true, ref leftStep);
             Tread(rightFoot, rightSole, rightToes, false, ref rightStep);
+        }
+
+        /// <summary>
+        /// Curls the body up and turns it over once in the direction of the roll. It starts from whatever the body was
+        /// doing and ends in it again, so it fits to running, standing and every gun. The lowest part of the body always
+        /// rests on the snow.
+        /// </summary>
+        void RollOver()
+        {
+            float ball = Roll.Tuck;
+            Quaternion body = transform.rotation;
+            Vector3 right = body * Vector3.right;
+            Quaternion neck = head.rotation;
+            spine.rotation = Quaternion.AngleAxis(26f * ball, right) * spine.rotation;
+            chest.rotation = Quaternion.AngleAxis(20f * ball, right) * chest.rotation;
+            upperChest.rotation = Quaternion.AngleAxis(16f * ball, right) * upperChest.rotation;
+            // Chin to the chest, but a little up again, as if it still looks for the enemy.
+            head.rotation = Quaternion.Slerp(neck, Quaternion.AngleAxis(78f, right) * neck, ball);
+
+            Fold(leftThigh, body, new Vector3(-0.22f, 0.2f, 1f), new Vector3(0f, -0.9f, -0.55f), ball);
+            Fold(rightThigh, body, new Vector3(0.22f, 0.32f, 1f), new Vector3(0f, -0.9f, -0.55f), ball);
+            // The gun is hugged in front of the body, pointing across it.
+            Fold(rightHand.parent.parent, body, new Vector3(0.45f, -0.75f, 0.6f), new Vector3(-0.55f, -0.1f, 0.8f), ball);
+            Fold(leftHand.parent.parent, body, new Vector3(-0.45f, -0.75f, 0.6f), new Vector3(0.6f, -0.2f, 0.75f), ball);
+            rightHand.rotation = Quaternion.Slerp(rightHand.rotation, body * Quaternion.Euler(25f, -50f, 0f) * GripTurn, ball);
+            Vector3 heldAt = gun.position;
+            Quaternion heldTurn = gun.rotation;
+            PutGunInRightHand();
+            gun.SetPositionAndRotation(Vector3.Lerp(heldAt, gun.position, ball), Quaternion.Slerp(heldTurn, gun.rotation, ball));
+
+            Vector3 way = Roll.Way;
+            Vector3 axis = Quaternion.AngleAxis(Roll.Shoulder, way) * Vector3.Cross(Vector3.up, way);
+            Quaternion over = Quaternion.AngleAxis(Roll.Spin, axis);
+            Vector3 middle = (spine.position + upperChest.position + leftThigh.GetChild(0).position + rightThigh.GetChild(0).position) * 0.25f;
+            transform.SetPositionAndRotation(middle + over * (transform.position - middle), over * body);
+            gun.SetPositionAndRotation(middle + over * (gun.position - middle), over * gun.rotation);
+
+            float low = Mathf.Min(Under(head, 0.25f), Under(upperChest, 0.25f), Under(spine, 0.24f), Under(rightHand, 0.1f));
+            low = Mathf.Min(low, Under(leftThigh.GetChild(0), 0.13f), Under(rightThigh.GetChild(0), 0.13f), Under(leftFoot, 0.12f));
+            low = Mathf.Min(low, Under(rightFoot, 0.12f), Under(leftToe, 0.04f), Under(rightToe, 0.04f));
+            Vector3 shift = Vector3.down * ((low + sink) * Mathf.Clamp01(ball * 4f));
+            transform.position += shift;
+            gun.position += shift;
+
+            // Snow flies up where the back touches the ground.
+            if (Roll.Progress > 0.2f && Roll.Progress < 0.75f && Time.time > nextPuff)
+            {
+                nextPuff = Time.time + 0.05f;
+                Vector3 at = GroundMap.OnGround(middle, 0.1f);
+                if (GroundMap.Snow(at) > 0.3f) SnowSpray.Kick(at, way, 0.5f + 0.5f * GroundMap.Deep(at));
+            }
+        }
+
+        /// <summary>How far a part of the body is above the snow. Below zero it is inside.</summary>
+        static float Under(Transform part, float thick)
+        {
+            Vector3 at = part.position;
+            return at.y - thick - GroundMap.Height(at);
+        }
+
+        /// <summary>Points the two halves of an arm or a leg somewhere, seen from the body.</summary>
+        static void Fold(Transform upper, Quaternion body, Vector3 upperWay, Vector3 lowerWay, float amount)
+        {
+            Transform lower = upper.GetChild(0);
+            Quaternion turn = Quaternion.FromToRotation(lower.position - upper.position, body * upperWay);
+            upper.rotation = Quaternion.Slerp(Quaternion.identity, turn, amount) * upper.rotation;
+            turn = Quaternion.FromToRotation(lower.GetChild(0).position - lower.position, body * lowerWay);
+            lower.rotation = Quaternion.Slerp(Quaternion.identity, turn, amount) * lower.rotation;
         }
 
         void Print(ref Step step, bool left)
@@ -187,7 +284,7 @@ namespace SnowRoyale
         void Tread(Transform foot, Vector3 sole, Vector3 toes, bool left, ref Step step)
         {
             Vector3 at = foot.TransformPoint(sole);
-            float height = at.y - facing.position.y;
+            float height = at.y - facing.position.y + sink;
             if (height > LiftedHeight)
             {
                 // On a slow phone the whole landing can happen between two pictures, so use where it was last seen.

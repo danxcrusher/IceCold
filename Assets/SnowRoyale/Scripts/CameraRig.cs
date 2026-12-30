@@ -50,6 +50,9 @@ namespace SnowRoyale
 
         public void Shake(float amount) => trauma = Mathf.Min(1f, trauma + amount);
 
+        /// <summary>Keeps trembling for as long as it is called.</summary>
+        public void Rumble(float level) => trauma = Mathf.Max(trauma, level);
+
         public void Follow(Combatant target, float dt)
         {
             // The aim slide is softer than the follow, so spinning around does not whip the whole view.

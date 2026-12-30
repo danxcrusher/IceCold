@@ -15,7 +15,7 @@ namespace SnowRoyale
 
         [Tooltip("Heights made by MapBuilder: two bytes for every grid point.")]
         [SerializeField] TextAsset heights;
-        [Tooltip("Where the ice is, made by MapBuilder: one byte for every point.")]
+        [Tooltip("Where the ice and the deep snow are, made by MapBuilder: one byte each for every point.")]
         [SerializeField] TextAsset ice;
         [SerializeField] int iceSize;
         [SerializeField] int size;
@@ -52,14 +52,19 @@ namespace SnowRoyale
         }
 
         /// <summary>1 on snow, 0 on ice, and in between along the shore.</summary>
-        public static float Snow(Vector3 at)
+        public static float Snow(Vector3 at) => 1f - Look(at, 0);
+
+        /// <summary>1 where fresh snow lies deep, 0 where it is firm.</summary>
+        public static float Deep(Vector3 at) => Look(at, 1);
+
+        static float Look(Vector3 at, int which)
         {
-            if (current == null || current.frozen == null) return 1f;
+            if (current == null || current.frozen == null) return 0f;
             int across = current.iceSize;
             float scale = across / ((current.size - 1) * current.cell);
             int x = Mathf.Clamp((int)(at.x * scale + across * 0.5f), 0, across - 1);
             int z = Mathf.Clamp((int)(at.z * scale + across * 0.5f), 0, across - 1);
-            return 1f - current.frozen[z * across + x] / 255f;
+            return current.frozen[(z * across + x) * 2 + which] / 255f;
         }
 
         /// <summary>The direction straight out of the slope.</summary>

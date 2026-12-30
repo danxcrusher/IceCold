@@ -10,6 +10,10 @@ namespace SnowRoyale
     public sealed class Combatant : MonoBehaviour
     {
         public const float MuzzleHeight = 1f;
+        /// <summary>Nobody is ever pushed further than this, however many hits land together. In metres.</summary>
+        public const float LongestPush = 3f;
+        /// <summary>How suddenly a push happens. Most of it is over in a fifth of a second.</summary>
+        const float PushSpeed = 10f;
         const float RegenDelay = 4f;
         const float RegenPerSecond = 12f;
         const float AskAgain = 0.5f;
@@ -18,7 +22,11 @@ namespace SnowRoyale
 
         [SerializeField] float moveSpeed = 6f;
         [SerializeField] float acceleration = 45f;
-        [SerializeField] float maxHealth = 100f;
+        [SerializeField] float maxHealth = 150f;
+        [Tooltip("How much of the speed is lost in deep snow.")]
+        [SerializeField, Range(0f, 0.8f)] float deepSnowDrag = 0.25f;
+        [Tooltip("How well feet hold on ice. 1 is as good as on snow.")]
+        [SerializeField, Range(0.05f, 1f)] float iceGrip = 0.16f;
         [SerializeField] Transform visual;
         [SerializeField] MeshFilter gun;
         [SerializeField] Transform healthFill;
@@ -28,7 +36,10 @@ namespace SnowRoyale
         NetFighter net;
         MeshRenderer gunLook;
         YetiModel yeti;
+        DodgeRoll roll;
         Vector3 velocity;
+        /// <summary>The part of a push that is still to come, in metres.</summary>
+        Vector3 pushLeft;
         float cooldown;
         float reloadLeft;
         float sinceHit;
@@ -40,6 +51,10 @@ namespace SnowRoyale
         float unconfirmed;
         float trustUntil;
         float confirmedHealth;
+        Vector3 remoteVelocity, remoteSpot;
+        WeaponData earlierWeapon;
+        float swappedAt = float.NegativeInfinity;
+        float hitAllowance, hitAllowanceAt = float.NegativeInfinity;
 
         public string DisplayName { get; private set; }
         public bool IsPlayer { get; private set; }
@@ -56,8 +71,17 @@ namespace SnowRoyale
         public ulong NetworkId => IsOnline ? net.NetworkObjectId : 0;
         public Collider Body => controller;
         public Vector3 Position => transform.position;
+        /// <summary>How fast it runs over the ground. For other people's fighters this is worked out from where they go.</summary>
+        public Vector3 GroundVelocity => IsMine ? new Vector3(velocity.x, 0f, velocity.z) : remoteVelocity;
+        /// <summary>False while a tree or rock hides it from the camera. See SeeThrough.</summary>
+        public bool IsShown => healthFill.parent.gameObject.activeSelf;
         public float Yaw => visual.eulerAngles.y;
         public NetFighter Net => net;
+        /// <summary>True while a dodge roll makes bullets and explosions miss.</summary>
+        public bool IsDodging => roll != null && roll.IsSafe;
+        public DodgeRoll Roll => roll;
+        /// <summary>Seconds since somebody hurt it.</summary>
+        public float SinceHit => sinceHit;
 
         /// <summary>World-space planar direction, length 0 to 1.</summary>
         public Vector3 MoveInput { get; set; }
@@ -77,6 +101,8 @@ namespace SnowRoyale
             net = GetComponent<NetFighter>();
             gunLook = gun.GetComponent<MeshRenderer>();
             yeti = visual.GetComponentInChildren<YetiModel>();
+            roll = GetComponent<DodgeRoll>();
+            if (yeti != null) yeti.Roll = roll;
             DisplayName = displayName;
             IsPlayer = isPlayer;
             IsAlive = true;
@@ -89,6 +115,9 @@ namespace SnowRoyale
 
         public void Equip(WeaponData weapon)
         {
+            if (IsPlayer && Weapon != null) Sounds.Note(Sound.PickUp, 0.35f);
+            earlierWeapon = Weapon;
+            swappedAt = Time.time;
             Weapon = weapon;
             Ammo = weapon.magazine;
             reloadLeft = 0f;
@@ -106,7 +135,9 @@ namespace SnowRoyale
 
         public void Reload()
         {
-            if (!IsReloading && Ammo < Weapon.magazine) reloadLeft = Weapon.reloadTime;
+            if (IsReloading || Ammo >= Weapon.magazine) return;
+            reloadLeft = Weapon.reloadTime;
+            if (IsPlayer) Sounds.Note(Sound.Reload, 0.35f);
         }
 
         /// <summary>The coloured bar over the fighter's head. Other people get the enemy colour.</summary>
@@ -127,7 +158,8 @@ namespace SnowRoyale
         {
             Health = net.Health;
             unconfirmed = 0f;
-            velocity = Vector3.zero;
+            velocity = pushLeft = Vector3.zero;
+            if (roll != null) roll.Stop();
             nextDownReport = 0f;
         }
 
@@ -144,11 +176,12 @@ namespace SnowRoyale
             if (!IsMine) { TickRemote(dt); return; }
             if (Health <= 0f) { ReportDown(); return; }
 
+            if (roll != null && roll.TryStart(Looking, AimInput.sqrMagnitude > 0.01f) && IsOnline) net.RollRpc(roll.Way);
             Move(dt);
             Turn(dt);
             TickWeapon(dt);
             // A mouse always points somewhere, so aiming alone does not count while running, or for pistols.
-            bool aiming = !Weapon.pistol && AimInput.sqrMagnitude > 0.01f && MoveInput.sqrMagnitude < 0.01f;
+            bool aiming = (roll == null || !roll.Active) && !Weapon.pistol && AimInput.sqrMagnitude > 0.01f && MoveInput.sqrMagnitude < 0.01f;
             if (yeti != null && (WantsFire || aiming)) yeti.RaiseGun();
 
             sinceHit += dt;
@@ -157,6 +190,14 @@ namespace SnowRoyale
             RefreshHealthBar();
             TickPunch(dt);
             if (IsOnline) net.Share(Health, Weapon.weaponClass);
+        }
+
+        Vector3 Looking => Quaternion.Euler(0f, Yaw, 0f) * Vector3.forward;
+
+        /// <summary>Another player's fighter rolls. The movement itself arrives like all other movement.</summary>
+        public void ShowRoll(Vector3 way, float wait)
+        {
+            if (roll != null && IsAlive) roll.Hear(Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg, wait);
         }
 
         /// <summary>Only the flat position is sent over the internet. The height is the same on every device.</summary>
@@ -170,6 +211,12 @@ namespace SnowRoyale
                 transform.position = GroundMap.OnGround(new Vector3(spot.x, 0f, spot.y));
                 visual.rotation = Quaternion.Euler(0f, yaw, 0f);
             }
+            if (roll != null) roll.Advance(dt, Looking, false);
+            Vector3 run = (transform.position - remoteSpot) / Mathf.Max(0.001f, dt);
+            remoteSpot = transform.position;
+            run.y = 0f;
+            // Faster than anybody can run means it just appeared here.
+            if (run.sqrMagnitude < 200f) remoteVelocity = Vector3.Lerp(remoteVelocity, run, 1f - Mathf.Exp(-10f * dt));
             ShowHealth();
             RefreshHealthBar();
             TickPunch(dt);
@@ -201,11 +248,30 @@ namespace SnowRoyale
         {
             Vector3 input = Vector3.ClampMagnitude(MoveInput, 1f);
             Vector3 here = transform.position;
-            // Going uphill is slower, so the high ground has a price.
-            float climb = Mathf.Max(0f, GroundMap.Height(here + input) - GroundMap.Height(here));
-            Vector3 wanted = input * (moveSpeed / (1f + climb));
-            velocity = Vector3.MoveTowards(velocity, wanted, acceleration * dt);
-            Vector3 step = velocity * dt;
+            // Going uphill is slower, so the high ground has a price. Downhill gives a little push.
+            float climb = GroundMap.Height(here + input) - GroundMap.Height(here);
+            float speed = climb > 0f ? moveSpeed / (1f + climb) : moveSpeed * (1f + Mathf.Min(0.12f, -climb * 0.4f));
+            speed *= 1f - deepSnowDrag * GroundMap.Deep(here);
+            // On ice it takes a while to get going, to turn and to stop.
+            float grip = Mathf.Lerp(iceGrip, 1f, GroundMap.Snow(here));
+            Vector3 step;
+            if (roll != null && roll.Active)
+            {
+                // Hills and deep snow slow a roll down just like running.
+                Vector3 way = roll.Way;
+                float rise = GroundMap.Height(here + way) - GroundMap.Height(here);
+                step = roll.Advance(dt, Looking, true) * ((rise > 0f ? 1f / (1f + rise) : 1f) * (1f - deepSnowDrag * GroundMap.Deep(here)));
+                velocity = roll.Active && dt > 0f ? step / dt : roll.SpeedAfter(input * speed);
+            }
+            else
+            {
+                velocity = Vector3.MoveTowards(velocity, input * speed, acceleration * grip * dt);
+                step = velocity * dt;
+            }
+            // Trees and walls stop a push like they stop walking.
+            Vector3 pushed = pushLeft * (1f - Mathf.Exp(-PushSpeed * dt));
+            pushLeft -= pushed;
+            step += pushed;
             step.y = GroundMap.Height(here + step) - here.y;
             controller.Move(step);
         }
@@ -213,6 +279,8 @@ namespace SnowRoyale
         void Turn(float dt)
         {
             Vector3 facing = AimInput.sqrMagnitude > 0.01f ? AimInput : MoveInput;
+            // Without aiming nothing turns it in the middle of a roll, so the roll stays one clean movement.
+            if (roll != null && roll.Active && AimInput.sqrMagnitude <= 0.01f) return;
             if (facing.sqrMagnitude < 0.01f) return;
             Quaternion wanted = Quaternion.LookRotation(facing, Vector3.up);
             visual.rotation = Quaternion.Slerp(visual.rotation, wanted, 1f - Mathf.Exp(-18f * dt));
@@ -227,8 +295,11 @@ namespace SnowRoyale
                 if (reloadLeft > 0f) return;
                 reloadLeft = 0f;
                 Ammo = Weapon.magazine;
+                if (IsPlayer) Sounds.Note(Sound.Ready, 0.35f);
             }
 
+            // A roll needs both hands for a moment. Reloading goes on.
+            if (roll != null && !roll.GunReady) return;
             if (Ammo <= 0) { Reload(); return; }
             if (!WantsFire || cooldown > 0f || AimInput.sqrMagnitude < 0.01f) return;
 
@@ -246,23 +317,68 @@ namespace SnowRoyale
         }
 
         /// <summary>A bullet we are in charge of hit this fighter. Its owner decides what that does.</summary>
-        public void Hit(float amount, Combatant attacker)
+        /// <param name="push">Which way and how many metres the hit pushes the fighter.</param>
+        public void Hit(float amount, Combatant attacker, Vector3 push = default)
         {
-            if (IsMine) { TakeDamage(amount, attacker); return; }
+            // Seen from the shooter: the bullet went past while this fighter rolled.
+            if (IsDodging) return;
+            if (attacker != null && attacker.IsPlayer) Sounds.Hit(Position);
+            if (IsMine) { TakeDamage(amount, attacker); Push(push); return; }
             punch = 1f;
             unconfirmed += amount;
             trustUntil = Time.time + TrustHit;
-            net.HitRpc(amount, attacker != null ? attacker.NetworkId : 0);
+            net.HitRpc(amount, attacker != null ? attacker.NetworkId : 0, new Vector2(push.x, push.z));
+        }
+
+        /// <summary>The hardest push this fighter's guns can give. A bullet may still fly after its gun was changed.</summary>
+        public float StrongestPush => earlierWeapon == null ? Weapon.knockback : Mathf.Max(Weapon.knockback, earlierWeapon.knockback);
+
+        /// <summary>Slides the fighter over the snow. Only the copy that owns the fighter does this; the others see it move.</summary>
+        public void Push(Vector3 metres)
+        {
+            metres.y = 0f;
+            // Written so that broken numbers from the internet are thrown away too.
+            if (!(metres.sqrMagnitude < 100f) || !IsAlive || Health <= 0f || IsDodging) return;
+            pushLeft = Vector3.ClampMagnitude(pushLeft + metres, LongestPush);
+        }
+
+        /// <summary>
+        /// Could this fighter really have done that? Asked by the game of the player who was hit, about a hit that
+        /// somebody else's game reports. Looks at the gun, the distance and how quickly that gun can shoot.
+        /// </summary>
+        public bool CouldHit(Combatant victim, float damage)
+        {
+            const float lateMetres = 12f, burstSeconds = 1.5f, flightSeconds = 2.5f;
+            WeaponData gun = Weapon;
+            // Bullets that were already flying when the gun was changed still count.
+            if (earlierWeapon != null && Time.time - swappedAt < flightSeconds && earlierWeapon.damage > gun.damage) gun = earlierWeapon;
+            if (!(damage > 0f) || damage > gun.damage + 0.5f) return false;
+
+            Vector3 way = victim.Position - Position;
+            way.y = 0f;
+            float reach = match.CameraRig.EdgeDistance(gun, way.normalized) + gun.flyPastScreen + gun.blastRadius + lateMetres;
+            if (way.sqrMagnitude > reach * reach) return false;
+
+            // Like a bucket that fills as fast as the gun can hurt. Several hits may arrive together, more than that may not.
+            float shot = gun.damage * gun.pellets, most = Mathf.Max(shot * 3f, shot / gun.fireInterval * burstSeconds);
+            hitAllowance = Mathf.Min(most, hitAllowance + (Time.time - hitAllowanceAt) * shot / gun.fireInterval * 1.2f);
+            hitAllowanceAt = Time.time;
+            if (hitAllowance < damage) return false;
+            hitAllowance -= damage;
+            return true;
         }
 
         /// <summary>Only has an effect on the copy that owns the fighter.</summary>
         public void TakeDamage(float amount, Combatant attacker)
         {
             if (!IsAlive || !IsMine || Health <= 0f) return;
+            // Nobody hurts a rolling fighter, but the storm does.
+            if (attacker != null && IsDodging) return;
             Health -= amount;
             sinceHit = 0f;
             punch = 1f;
             if (IsPlayer) match.CameraRig.Shake(0.3f);
+            if (IsPlayer) Sounds.Hurt(Position);
             if (Health > 0f) return;
 
             Health = 0f;
@@ -285,6 +401,7 @@ namespace SnowRoyale
         public void Remove()
         {
             IsAlive = false;
+            if (roll != null) roll.Stop();
             controller.enabled = false;
             for (int i = 0; i < transform.childCount; i++)
             {

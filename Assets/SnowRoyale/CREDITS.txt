@@ -11,6 +11,8 @@ The changed map and tree files (Assets/SnowRoyale/Map) stay under the Free Art L
 
 TO CHECK WITH A GROWN-UP BEFORE PUBLISHING
 - Mountain terrain and yeti model: made with Rodin by the SnowRoyale team. The free plan may have limits on use.
+- The new yeti (Assets/SnowRoyale/Characters/Yeti/YetiNew*): given by the team as yeti.zip. Write down where it came from.
+  It looks like Lofi the Yeti, whose team agreed to it for this hackathon.
 - Snowy tree and bush (Assets/SnowRoyale/Map/Source/SnowTree): made with Rodin by the SnowRoyale team, same check.
 - Snow and ice pictures (Assets/SnowRoyale/Map/Source/Ground): given by the team. Write down where they came from.
 - Three snipers, three pistols, three rifles and two grenade launchers (Assets/SnowRoyale/Weapons/Models/Source): made with Rodin by the SnowRoyale team, same check as above.

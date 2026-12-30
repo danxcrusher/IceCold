@@ -52,8 +52,12 @@ Shader "SnowRoyale/Storm Fog"
                 // Your own fighter always stays visible.
                 half near = smoothstep(1.5, 9.0, distance(i.world, _StormMe.xz));
                 half thick = smoothstep(0.42, 0.78, snow);
-                half alpha = lerp(0.62, 0.86, thick) * (0.8 + 0.2 * _StormCircle.w) * lerp(0.6, 1, near);
-                return half4(lerp(_Thin.rgb, _Thick.rgb, thick), outside * alpha);
+                half alpha = lerp(0.7, 0.95, thick) * (0.8 + 0.2 * _StormCircle.w) * lerp(0.6, 1, near);
+                // The avalanche is tall, so it throws a shadow over the snow in front of it.
+                half shadow = smoothstep(-6.5, 0.5, Outside(i.world)) * (0.3 + 0.25 * _StormCircle.w);
+                half cover = outside * alpha;
+                half3 colour = lerp(_Thin.rgb * 0.55, lerp(_Thin.rgb, _Thick.rgb, thick), saturate(cover * 1.4));
+                return half4(colour, max(cover, shadow));
             }
             ENDHLSL
         }

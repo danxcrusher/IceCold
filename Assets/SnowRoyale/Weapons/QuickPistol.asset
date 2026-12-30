@@ -25,6 +25,7 @@ MonoBehaviour:
   damage: 16
   pellets: 1
   spread: 4
+  knockback: 0.25
   fireInterval: 0.22
   magazine: 15
   reloadTime: 1.5
@@ -33,3 +34,7 @@ MonoBehaviour:
   blastRadius: 0
   viewSize: 16
   cameraLead: 3
+  lockRange: 11
+  lockStrength: 0.7
+  lockLead: 0.85
+  magnetStrength: 0.45

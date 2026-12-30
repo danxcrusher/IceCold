@@ -83,8 +83,9 @@ namespace SnowRoyale
         {
             if (current == null) return;
             float snow = GroundMap.Snow(at);
+            Sounds.Step(at, snow);
             toes.y = 0f;
-            if (snow > 0.05f && toes.sqrMagnitude > 0.0001f) current.Add(at, toes.normalized, left, snow);
+            if (snow > 0.05f && toes.sqrMagnitude > 0.0001f) { current.Add(at, toes.normalized, left, snow); SnowSpray.Kick(GroundMap.OnGround(at, 0.05f), toes.normalized, GroundMap.Deep(at)); }
         }
 
         void Add(Vector3 at, Vector3 toes, bool left, float snow)

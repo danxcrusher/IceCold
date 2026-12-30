@@ -112,3 +112,8 @@ InitTestScene*.unity*
 
 # Auto-generated cache in Assets folder
 /[Aa]ssets/[Ss]ceneDependencyCache*
+
+# Left behind by builds
+/Data/
+/Assets/netcode-build-assets-temp/
+/Assets/netcode-build-assets-temp.meta

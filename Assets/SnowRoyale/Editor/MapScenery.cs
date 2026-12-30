@@ -82,6 +82,8 @@ namespace SnowRoyale.EditorTools
                 made.transform.localScale = Vector3.one * scale;
                 // Our own pieces carry a flat shadow that would cut into hills. It is drawn on the snow below instead.
                 var look = made.GetComponent<MeshRenderer>();
+                look.shadowCastingMode = ShadowCastingMode.On;
+                look.receiveShadows = true;
                 if (look.sharedMaterials.Length > 1) look.sharedMaterials = new[] { look.sharedMaterials[0] };
                 shadows.Add((at + new Vector3(0.2f, 0f, -0.18f) * scale, shadow * scale));
                 placed++;
@@ -121,7 +123,7 @@ namespace SnowRoyale.EditorTools
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var look = go.AddComponent<MeshRenderer>();
             look.sharedMaterial = TreeBuilder.Material;
-            look.shadowCastingMode = ShadowCastingMode.Off;
+            look.shadowCastingMode = ShadowCastingMode.On;
             if (trunk > 0f)
             {
                 var body = go.AddComponent<CapsuleCollider>();
@@ -236,6 +238,7 @@ namespace SnowRoyale.EditorTools
                 made1 = true;
                 var go = new GameObject(mesh.name);
                 go.transform.SetParent(parent, false);
+                go.layer = MapBuilder.OnGround;
                 go.AddComponent<MeshFilter>().sharedMesh = mesh;
                 var look = go.AddComponent<MeshRenderer>();
                 look.sharedMaterial = material;

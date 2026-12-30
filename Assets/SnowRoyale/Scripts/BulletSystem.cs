@@ -7,6 +7,7 @@ namespace SnowRoyale
     {
         struct Bullet
         {
+            public float knockback;
             public Transform view;
             public Vector3 position;
             public Vector3 direction;
@@ -105,6 +106,7 @@ namespace SnowRoyale
             b.speed = weapon.bulletSpeed;
             b.distanceLeft = range;
             b.damage = weapon.damage;
+            b.knockback = weapon.knockback;
             b.view.SetPositionAndRotation(origin, Quaternion.LookRotation(direction, Vector3.up));
             b.view.gameObject.SetActive(true);
         }
@@ -128,18 +130,23 @@ namespace SnowRoyale
             // Bullets skim over the snow, but a real hill between the two fighters stops them.
             Vector3 next = GroundMap.OnGround(b.position + b.direction * step, Combatant.MuzzleHeight);
             b.lineHeight += b.tilt * step;
-            if (next.y - Combatant.MuzzleHeight > b.lineHeight + GroundMap.RidgeHeight) return false;
+            if (next.y - Combatant.MuzzleHeight > b.lineHeight + GroundMap.RidgeHeight) { SnowSpray.Hit(b.position, b.direction); return false; }
             Vector3 path = next - b.position;
-            if (Physics.Raycast(b.position, path, out RaycastHit hit, path.magnitude,
+            Vector3 from = b.position;
+            while (Physics.Raycast(from, path, out RaycastHit hit, (next - from).magnitude,
                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
             {
                 Combatant victim = match.FindByCollider(hit.collider);
-                if (victim == null) return false;
-                if (victim != b.owner)
+                if (victim != null && (victim == b.owner || victim.IsDodging))
                 {
-                    if (b.real) victim.Hit(b.damage, b.owner);
-                    return false;
+                    // It flies past and may still hit what is behind. A ray that begins inside a body does not find it again.
+                    from = hit.point + path.normalized * 0.01f;
+                    if (Vector3.Dot(next - from, path) <= 0f) break;
+                    continue;
                 }
+                if (victim == null) { SnowSpray.Hit(hit.point, b.direction); return false; }
+                if (b.real) victim.Hit(b.damage, b.owner, b.direction * b.knockback);
+                return false;
             }
             b.position = next;
             b.distanceLeft -= step;

@@ -11,13 +11,13 @@ namespace SnowRoyale.EditorTools
     public static class StormBuilder
     {
         const string Folder = "Assets/SnowRoyale/Storm/";
-        const int FarFlakes = 2200, CloseFlakes = 160, NoiseSize = 128;
+        const int FarFlakes = 2800, CloseFlakes = 240, Clouds = 620, Lumps = 160, NoiseSize = 128;
 
         [MenuItem("SnowRoyale/Build Snowstorm")]
         public static void Build()
         {
             Texture2D noise = Noise();
-            Material flakes = Paint("Flakes", null), fog = Paint("Fog", noise), wall = Paint("Wall", noise);
+            Material flakes = Paint("Flakes", null), fog = Paint("Fog", noise), wall = Paint("Wall", noise), avalanche = Paint("Avalanche", noise);
 
             var storm = Object.FindAnyObjectByType<Storm>();
             Transform old = storm.transform.Find("Weather");
@@ -30,6 +30,7 @@ namespace SnowRoyale.EditorTools
             so.FindProperty("match").objectReferenceValue = Object.FindAnyObjectByType<MatchManager>();
             so.FindProperty("fog").objectReferenceValue = Show("Fog", root.transform, FogMesh(), fog);
             so.FindProperty("flakes").objectReferenceValue = Show("Flakes", root.transform, FlakeMesh(), flakes);
+            so.FindProperty("avalanche").objectReferenceValue = Show("Avalanche", root.transform, AvalancheMesh(), avalanche);
             so.ApplyModifiedPropertiesWithoutUndo();
             EditorSceneManager.MarkSceneDirty(storm.gameObject.scene);
             EditorSceneManager.SaveScene(storm.gameObject.scene);
@@ -79,6 +80,36 @@ namespace SnowRoyale.EditorTools
             vertices = new[] { new Vector3(-75f, 0f, -45f), new Vector3(75f, 0f, -45f), new Vector3(-75f, 0f, 60f), new Vector3(75f, 0f, 60f) },
             triangles = new[] { 0, 2, 1, 1, 2, 3 },
         });
+
+        /// <summary>Clouds first, those at the back before those in front, and the lumps over everything.</summary>
+        static Mesh AvalancheMesh()
+        {
+            const int count = Clouds + Lumps;
+            var random = new Random(21);
+            float Next(float a, float b) => a + (float)random.NextDouble() * (b - a);
+            var places = new Vector3[count * 4];
+            var about = new Vector4[count * 4];
+            var triangles = new int[count * 6];
+            for (int i = 0; i < count; i++)
+            {
+                bool lump = i >= Clouds;
+                var place = new Vector3(Next(0f, 1f), Next(0f, 1f), lump ? Next(0f, 1f) : 1f - (float)i / Clouds);
+                float size = lump ? Next(0.07f, 0.24f) : Next(1.5f, 2.6f);
+                for (int k = 0; k < 4; k++)
+                {
+                    places[i * 4 + k] = place;
+                    about[i * 4 + k] = new Vector4((k & 1) * 2 - 1, (k >> 1) * 2 - 1, size, lump ? 1f : 0f);
+                }
+                int v = i * 4, t = i * 6;
+                triangles[t] = v; triangles[t + 1] = v + 2; triangles[t + 2] = v + 1;
+                triangles[t + 3] = v + 1; triangles[t + 4] = v + 2; triangles[t + 5] = v + 3;
+            }
+            var mesh = new Mesh { name = "AvalancheClouds" };
+            mesh.SetVertices(places);
+            mesh.SetUVs(0, about);
+            mesh.SetTriangles(triangles, 0);
+            return Keep(mesh);
+        }
 
         static Mesh FlakeMesh()
         {

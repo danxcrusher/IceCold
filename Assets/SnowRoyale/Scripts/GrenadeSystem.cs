@@ -10,6 +10,8 @@ namespace SnowRoyale
     {
         /// <summary>Nobody can drop a grenade on their own feet.</summary>
         public const float Shortest = 4f;
+        /// <summary>Even the shortest throw takes this many seconds.</summary>
+        public const float ShortestFlight = 0.35f;
         const float CurvePerMetre = 0.22f;
         /// <summary>The share of the damage left at the very edge of the explosion.</summary>
         const float EdgeDamage = 0.35f;
@@ -23,7 +25,7 @@ namespace SnowRoyale
             public Vector3 from, to, position;
             public float top;
             public float time, duration;
-            public float damage, radius;
+            public float damage, radius, knockback;
             public Combatant owner;
             public bool real;
         }
@@ -98,8 +100,9 @@ namespace SnowRoyale
             g.to = GroundMap.OnGround(origin + aim * distance);
             g.top = Mathf.Max(1f, distance * CurvePerMetre);
             g.time = 0f;
-            g.duration = Mathf.Max(0.35f, distance / weapon.bulletSpeed);
+            g.duration = Mathf.Max(ShortestFlight, distance / weapon.bulletSpeed);
             g.damage = weapon.damage;
+            g.knockback = weapon.knockback;
             g.radius = weapon.blastRadius;
             g.view.position = g.position;
             g.view.gameObject.SetActive(true);
@@ -154,6 +157,7 @@ namespace SnowRoyale
         void Explode(in Grenade g)
         {
             ShowBlast(g.position, g.radius);
+            Sounds.Boom(g.position);
             if (!g.real) return;
 
             Vector3 center = g.position + Vector3.up * 0.6f;
@@ -168,7 +172,11 @@ namespace SnowRoyale
                 // Walls, rocks and trees protect whoever stands behind them. Other fighters do not.
                 if (Physics.Linecast(center, chest, out RaycastHit hit, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
                     && match.FindByCollider(hit.collider) == null) continue;
-                who.Hit(g.damage * Mathf.Lerp(1f, EdgeDamage, distance / g.radius), g.owner);
+                // Everybody flies away from the middle, and less far near the edge.
+                Vector3 away = chest - center;
+                away.y = 0f;
+                float power = Mathf.Lerp(1f, EdgeDamage, distance / g.radius);
+                who.Hit(g.damage * power, g.owner, away.normalized * (g.knockback * power));
             }
         }
 

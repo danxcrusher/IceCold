@@ -11,6 +11,8 @@ namespace SnowRoyale
         const float MaxSight = 19f;
         const float LootSearch = 60f;
         const float TooCloseForGrenades = 5f;
+        /// <summary>How often a bot that was just hurt tries to roll out of the way.</summary>
+        const float RollChance = 0.12f;
 
         readonly MatchManager match;
         readonly Combatant self;
@@ -72,6 +74,8 @@ namespace SnowRoyale
             aimError = Random.Range(-7f, 7f);
             throwError = Random.Range(-2f, 2f);
             if (Random.value < 0.15f) strafe = -strafe;
+            if (self.Roll != null && target != null && self.SinceHit < interval + 0.1f && Random.value < RollChance)
+                self.Roll.Press(Quaternion.Euler(0f, Random.Range(60f, 120f) * strafe, 0f) * Planar(target.Position - self.Position));
 
             if (self.Weapon.weaponClass == WeaponClass.Pistol) match.Loot.TryTake(self);
 
@@ -147,7 +151,7 @@ namespace SnowRoyale
                 float sqr = (other.Position - self.Position).sqrMagnitude;
                 if (sqr >= bestSqr) continue;
                 float sight = Sight(Planar(other.Position - self.Position));
-                if (sqr >= sight * sight || !CanSee(other)) continue;
+                if (sqr >= sight * sight || !match.CanSee(self, other)) continue;
                 bestSqr = sqr;
                 best = other;
             }
@@ -163,16 +167,6 @@ namespace SnowRoyale
             Vector3 way = to.normalized;
             CameraRig rig = match.CameraRig;
             return Mathf.Min(MaxSight, rig.EdgeDistance(self.Weapon, way), rig.EdgeDistance(self.Weapon, -way));
-        }
-
-        bool CanSee(Combatant other)
-        {
-            Vector3 eye = self.Position + Vector3.up;
-            Vector3 to = other.Position + Vector3.up - eye;
-            if (GroundMap.RidgeBetween(eye, eye + to)) return false;
-            return !Physics.Raycast(eye, to.normalized, out RaycastHit hit, to.magnitude,
-                       Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
-                   || match.FindByCollider(hit.collider) != null;
         }
 
         static Vector3 Planar(Vector3 v) => new Vector3(v.x, 0f, v.z);
