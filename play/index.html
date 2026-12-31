@@ -53,8 +53,8 @@
   flip.addEventListener("click", () => page.requestFullscreen().then(lock).catch(() => flip.remove()));
   document.addEventListener("fullscreenchange", () => { if (phone && document.fullscreenElement) lock(); });
   document.querySelector("#keys").innerHTML = phone
-    ? "Left thumb: move. Right thumb: touch the right side and push to aim and shoot.<br>Blue button: roll. You lock on enemies by yourself."
-    : "WASD: move. Mouse: aim and shoot. Space: roll.<br>You lock on enemies by yourself. E: take a gun. R: reload.";
+    ? "Left thumb: move. Right thumb: touch the right side and push to aim and shoot.<br>Blue button: roll. Purple button: jump. You lock on enemies by yourself."
+    : "WASD: move. Mouse: aim and shoot. Space: jump. Q: roll.<br>You lock on enemies by yourself. E: take a gun. R: reload. A game controller works too.";
   const fail = why => { note.textContent = "The game could not start. " + why; };
   // Right clicks and the space bar belong to the game, not to the page.
   canvas.addEventListener("contextmenu", e => e.preventDefault());
