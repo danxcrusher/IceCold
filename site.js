@@ -1,7 +1,7 @@
 {
 // The two links of the page. Put the address of the Android app between the quotes when it is online.
 const WEB = 'play/';
-const ANDROID = '';
+const ANDROID = 'https://github.com/danxcrusher/IceCold/releases/latest/download/IceCold.apk';
 
 const $ = id => document.getElementById(id), all = s => [...document.querySelectorAll(s)];
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
