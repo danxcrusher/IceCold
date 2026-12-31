@@ -61,7 +61,15 @@ namespace SnowRoyale.EditorTools
             {
                 Vector3 foot = thing.transform.position;
                 float size = thing.transform.lossyScale.x;
-                bool box = thing.TryGetComponent(out Breakable _);
+                bool breaks = thing.TryGetComponent(out Breakable kind), box = breaks && !kind.tree;
+                Vector3 stands = foot;
+                // A crate on top of others: follow the light down to the snow. The shadow has the same shape there.
+                float above = foot.y - height(foot.x, foot.z);
+                if (above > 1f)
+                {
+                    foot += light * (above / -light.y);
+                    foot.y = height(foot.x, foot.z);
+                }
                 // Twisty trees stand on a wide plate of snow, which would only make a round blob.
                 bool plate = thing.transform.parent.name == "Twisty Trees";
                 Shape shape = Find(thing.GetComponent<MeshFilter>().sharedMesh, thing.transform.eulerAngles.y, box ? 90f : 360f, plate);
@@ -70,7 +78,7 @@ namespace SnowRoyale.EditorTools
                 if (!squares.TryGetValue(key, out var square)) squares[key] = square = (new List<Vector3>(), new List<Vector4>(), new List<int>());
 
                 Vector2 wide = (shape.high - shape.low) * size;
-                int nx = Mathf.Clamp(Mathf.CeilToInt(wide.x / 1.1f), 2, 7), ny = Mathf.Clamp(Mathf.CeilToInt(wide.y / 1.1f), 2, 9);
+                int nx = Mathf.Clamp(Mathf.CeilToInt(wide.x / 1.1f), 2, 9), ny = Mathf.Clamp(Mathf.CeilToInt(wide.y / 1.1f), 2, 13);
                 int first = square.points.Count;
                 // Uphill the light arrives early and the shadow is shorter, downhill it is longer. So go a little further.
                 float longer = 1.25f;
@@ -92,7 +100,7 @@ namespace SnowRoyale.EditorTools
                         int a = first + y * (nx + 1) + x, c = a + nx + 1;
                         square.triangles.AddRange(new[] { a, c, c + 1, a, c + 1, a + 1 });
                     }
-                if (box) breakable.Add((key, first, square.points.Count - first, foot));
+                if (breaks) breakable.Add((key, first, square.points.Count - first, stands));
             }
 
             AssetDatabase.DeleteAsset(MeshPath);

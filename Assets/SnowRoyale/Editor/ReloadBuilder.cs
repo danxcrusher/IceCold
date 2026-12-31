@@ -49,7 +49,7 @@ namespace SnowRoyale.EditorTools
         [MenuItem("SnowRoyale/Build Reloads")]
         public static void Build()
         {
-            Material brass = Brass();
+            Material frozen = ShellIce();
             foreach ((WeaponClass weaponClass, Way way) in Ways)
             {
                 var weapon = AssetDatabase.LoadAssetAtPath<WeaponData>($"{Weapons}/{weaponClass}.asset");
@@ -85,7 +85,7 @@ namespace SnowRoyale.EditorTools
                 if (way.Kind != ReloadKind.Magazine)
                 {
                     bool small = way.Kind == ReloadKind.Revolver;
-                    weapon.partPaint = brass;
+                    weapon.partPaint = frozen;
                     weapon.shell = small ? Shells("RevolverShell", 1, 0.011f, 0.05f) : Shells("LauncherShell", 1, 0.034f, 0.11f);
                     // The new bullets sit where the hand brings them: a ring of six, or one thick grenade.
                     weapon.part = small ? Shells("RevolverLoader", 6, 0.011f, 0.055f, way.At) : Shells(weaponClass + "Round", 1, 0.034f, 0.13f, way.At);
@@ -188,7 +188,7 @@ namespace SnowRoyale.EditorTools
         static Mesh Shells(string name, int count, float radius, float length, Vector3 at = default)
         {
             const int sides = 10;
-            // How far along, how wide, and which colour: brass at the back and a dark tip.
+            // How far along, how wide, and which colour: light ice at the back and a deep blue tip.
             (float z, float r, float u)[] rings = { (0f, 0f, 0.25f), (0f, 1.12f, 0.25f), (0.08f, 1.12f, 0.25f), (0.08f, 0.95f, 0.25f), (0.62f, 0.95f, 0.25f), (0.62f, 0.9f, 0.75f), (0.85f, 0.7f, 0.75f), (1f, 0.12f, 0.75f) };
             var points = new List<Vector3>();
             var picture = new List<Vector2>();
@@ -225,12 +225,12 @@ namespace SnowRoyale.EditorTools
             return Keep(mesh, name);
         }
 
-        static Material Brass()
+        static Material ShellIce()
         {
             string picture = $"{Made}/Shell.png", path = $"{Made}/Shell.mat";
             var texture = new Texture2D(8, 4, TextureFormat.RGB24, false);
             for (int y = 0; y < 4; y++)
-                for (int x = 0; x < 8; x++) texture.SetPixel(x, y, x < 4 ? new Color(0.93f, 0.68f, 0.26f) : new Color(0.62f, 0.26f, 0.14f));
+                for (int x = 0; x < 8; x++) texture.SetPixel(x, y, x < 4 ? new Color(0.62f, 0.88f, 1f) : new Color(0.12f, 0.45f, 0.95f));
             File.WriteAllBytes(picture, texture.EncodeToPNG());
             Object.DestroyImmediate(texture);
             AssetDatabase.ImportAsset(picture);
@@ -241,8 +241,8 @@ namespace SnowRoyale.EditorTools
                 AssetDatabase.CreateAsset(material, path);
             }
             material.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>(picture));
-            material.SetFloat("_Metallic", 0.85f);
-            material.SetFloat("_Smoothness", 0.7f);
+            material.SetFloat("_Metallic", 0f);
+            material.SetFloat("_Smoothness", 0.9f);
             EditorUtility.SetDirty(material);
             return material;
         }
@@ -260,7 +260,8 @@ namespace SnowRoyale.EditorTools
                 Mesh mesh = weapon.mesh;
                 mesh.RecalculateTangents();
                 EditorUtility.SetDirty(mesh);
-                Bake(mesh, model, place, size, weapon.material.GetTexture("_BaseMap") as Texture2D, $"{Made}/{weaponClass}");
+                // Before GunPainter: metal is told apart by its first colour.
+                Bake(mesh, model, place, size, AssetDatabase.LoadAssetAtPath<Texture2D>($"{Made}/{weaponClass}.png"), $"{Made}/{weaponClass}");
 
                 Material paint = weapon.material;
                 paint.shader = Shader.Find("Universal Render Pipeline/Lit");

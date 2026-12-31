@@ -30,6 +30,8 @@ namespace SnowRoyale
         [SerializeField] Transform visual;
         [SerializeField] MeshFilter gun;
         [SerializeField] Transform healthFill;
+        [Tooltip("The blue bar over the health bar. It is only there with a vest.")]
+        [SerializeField] Transform armorFill;
 
         CharacterController controller;
         MatchManager match;
@@ -46,7 +48,8 @@ namespace SnowRoyale
         bool loaded = true;
         float sinceHit;
         float punch;
-        float shownHealth = -1f;
+        float shownHealth = -1f, shownArmor = -1f;
+        float boostUntil, scanUntil;
         float nextDownReport;
         Combatant downedBy;
         float nextLootAsk;
@@ -63,6 +66,15 @@ namespace SnowRoyale
         public bool IsAlive { get; private set; }
         public float Health { get; private set; }
         public float MaxHealth => maxHealth;
+        /// <summary>What a vest gives, how much faster a speed boost lets somebody run (and nothing else), and how many seconds that and the UAV last.</summary>
+        public const float FullArmor = 100f, Boost = 1.15f, BoostSeconds = 10f, ScanSeconds = 30f;
+        /// <summary>Extra health from a vest. It goes first and does not come back by itself.</summary>
+        public float Armor { get; private set; }
+        /// <summary>Seconds of the speed boost that are left.</summary>
+        public float BoostLeft => Mathf.Max(0f, boostUntil - Time.time);
+        /// <summary>Seconds in which the UAV still shows everybody on the map.</summary>
+        public float ScanLeft => Mathf.Max(0f, scanUntil - Time.time);
+        float RunSpeed => BoostLeft > 0f ? moveSpeed * Boost : moveSpeed;
         public WeaponData Weapon { get; private set; }
         public int Ammo { get; private set; }
         public bool IsReloading => reloadLeft > 0f;
@@ -84,6 +96,8 @@ namespace SnowRoyale
         /// <summary>True while a dodge roll makes bullets and explosions miss.</summary>
         public bool IsDodging => roll != null && roll.IsSafe;
         public DodgeRoll Roll => roll;
+        /// <summary>True while its picture is drawn, so that its feet can be seen.</summary>
+        public bool IsDrawn => yeti != null && yeti.IsDrawn;
         /// <summary>Seconds since somebody hurt it.</summary>
         public float SinceHit => sinceHit;
 
@@ -134,6 +148,23 @@ namespace SnowRoyale
             if (yeti != null) yeti.Hold(weapon);
         }
 
+        /// <summary>False when it would be wasted, so that it stays there for later.</summary>
+        public bool CanUse(PowerUp power) => power switch
+        {
+            PowerUp.Armor => Armor < FullArmor,
+            PowerUp.Speed => BoostLeft < 1f,
+            // Bots do not look at maps, so they leave it for people.
+            _ => IsPlayer && ScanLeft < 1f,
+        };
+
+        public void Use(PowerUp power)
+        {
+            if (power == PowerUp.Armor) Armor = FullArmor;
+            else if (power == PowerUp.Speed) boostUntil = Time.time + BoostSeconds;
+            else scanUntil = Time.time + ScanSeconds;
+            if (IsPlayer) Sounds.Note(Sound.PickUp, 0.5f);
+        }
+
         /// <summary>The gun kicks back. Called for every shot, also those of other players.</summary>
         public void ShowKick(WeaponData weapon)
         {
@@ -179,7 +210,8 @@ namespace SnowRoyale
         /// <summary>Continues from the last shared values when another player's fighter becomes ours.</summary>
         public void TakeOver()
         {
-            Health = net.Health;
+            Armor = net.Armor;
+            Health = net.Health - Armor;
             unconfirmed = 0f;
             velocity = pushLeft = Vector3.zero;
             if (roll != null) roll.Stop();
@@ -199,7 +231,7 @@ namespace SnowRoyale
             if (!IsMine) { TickRemote(dt); return; }
             if (Health <= 0f) { ReportDown(); return; }
 
-            if (roll != null && roll.TryStart(Looking, AimInput.sqrMagnitude > 0.01f) && IsOnline) net.RollRpc(roll.Way);
+            if (roll != null && roll.TryStart(Looking, AimInput.sqrMagnitude > 0.01f, RunSpeed) && IsOnline) net.RollRpc(roll.Way);
             Move(dt);
             Turn(dt);
             TickWeapon(dt);
@@ -212,7 +244,7 @@ namespace SnowRoyale
                 Health = Mathf.Min(maxHealth, Health + RegenPerSecond * dt);
             RefreshHealthBar();
             TickPunch(dt);
-            if (IsOnline) net.Share(Health, Weapon.weaponClass);
+            if (IsOnline) net.Share(Health + Armor, Armor, Weapon.weaponClass);
         }
 
         Vector3 Looking => Quaternion.Euler(0f, Yaw, 0f) * Vector3.forward;
@@ -255,7 +287,10 @@ namespace SnowRoyale
             if (told < confirmedHealth) unconfirmed = Mathf.Max(0f, unconfirmed - (confirmedHealth - told));
             confirmedHealth = told;
             if (Time.time > trustUntil) unconfirmed = 0f;
-            Health = told > 0f ? Mathf.Max(1f, told - unconfirmed) : 0f;
+            float left = told > 0f ? Mathf.Max(1f, told - unconfirmed) : 0f;
+            // The vest takes the hits first.
+            Armor = Mathf.Clamp(net.Armor - unconfirmed, 0f, Mathf.Max(0f, left - 1f));
+            Health = left - Armor;
         }
 
         void TickPunch(float dt)
@@ -271,20 +306,20 @@ namespace SnowRoyale
         {
             Vector3 input = Vector3.ClampMagnitude(MoveInput, 1f);
             Vector3 here = transform.position;
+            bool rolling = roll != null && roll.Active;
+            if (rolling) input = roll.Way * roll.Push;
             // Going uphill is slower, so the high ground has a price. Downhill gives a little push.
             float climb = GroundMap.Height(here + input) - GroundMap.Height(here);
-            float speed = climb > 0f ? moveSpeed / (1f + climb) : moveSpeed * (1f + Mathf.Min(0.12f, -climb * 0.4f));
+            float speed = climb > 0f ? RunSpeed / (1f + climb) : RunSpeed * (1f + Mathf.Min(0.12f, -climb * 0.4f));
             speed *= 1f - deepSnowDrag * GroundMap.Deep(here);
             // On ice it takes a while to get going, to turn and to stop.
             float grip = Mathf.Lerp(iceGrip, 1f, GroundMap.Snow(here));
             Vector3 step;
-            if (roll != null && roll.Active)
+            if (rolling)
             {
-                // Hills and deep snow slow a roll down just like running.
-                Vector3 way = roll.Way;
-                float rise = GroundMap.Height(here + way) - GroundMap.Height(here);
-                step = roll.Advance(dt, Looking, true) * ((rise > 0f ? 1f / (1f + rise) : 1f) * (1f - deepSnowDrag * GroundMap.Deep(here)));
-                velocity = roll.Active && dt > 0f ? step / dt : roll.SpeedAfter(input * speed);
+                // A roll is as fast as running, and it ends standing still.
+                step = roll.Advance(dt, Looking, true, speed * roll.Push);
+                velocity = Vector3.zero;
             }
             else
             {
@@ -403,7 +438,9 @@ namespace SnowRoyale
             if (match.State == MatchState.Finale) return;
             // Nobody hurts a rolling fighter, but the storm does.
             if (attacker != null && IsDodging) return;
-            Health -= amount;
+            float caught = Mathf.Min(Armor, amount);
+            Armor -= caught;
+            Health -= amount - caught;
             sinceHit = 0f;
             punch = 1f;
             if (IsPlayer) match.CameraRig.Shake(0.3f);
@@ -412,7 +449,7 @@ namespace SnowRoyale
 
             Health = 0f;
             if (!IsOnline) { match.Eliminate(this, attacker, match.AliveCount); return; }
-            net.Share(0f, Weapon.weaponClass);
+            net.Share(0f, 0f, Weapon.weaponClass);
             nextDownReport = 0f;
             downedBy = attacker;
             ReportDown();
@@ -459,9 +496,16 @@ namespace SnowRoyale
 
         void RefreshHealthBar()
         {
+            if (!Mathf.Approximately(shownArmor, Armor))
+            {
+                shownArmor = Armor;
+                if (armorFill.gameObject.activeSelf != Armor > 0f) armorFill.gameObject.SetActive(Armor > 0f);
+                armorFill.localScale = new Vector3(Mathf.Max(0.001f, Armor / FullArmor), 1f, 1f);
+            }
             if (Mathf.Approximately(shownHealth, Health)) return;
-            shownHealth = Health;
-            float t = Mathf.Clamp01(Health / maxHealth);
+            // It glides to the new amount. A new fighter starts with the right one.
+            shownHealth = shownHealth < 0f || Mathf.Abs(shownHealth - Health) < 0.5f ? Health : Mathf.Lerp(Health, shownHealth, Mathf.Exp(-14f * Time.deltaTime));
+            float t = Mathf.Clamp01(shownHealth / maxHealth);
             Vector3 scale = healthFill.localScale;
             scale.x = Mathf.Max(0.001f, t);
             healthFill.localScale = scale;

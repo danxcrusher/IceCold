@@ -12,7 +12,8 @@ GameObject:
   - component: {fileID: 3029746496357197148}
   - component: {fileID: 2724448939266259342}
   - component: {fileID: 6182289015978723578}
-  - component: {fileID: 1554788283868030202}
+  - component: {fileID: 4323743142784397702}
+  - component: {fileID: 8309798375364617239}
   m_Layer: 0
   m_Name: SnowTree
   m_TagString: Untagged
@@ -115,7 +116,7 @@ CapsuleCollider:
   m_Height: 4
   m_Direction: 1
   m_Center: {x: 0, y: 1.6, z: 0}
---- !u!114 &1554788283868030202
+--- !u!114 &4323743142784397702
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -131,3 +132,37 @@ MonoBehaviour:
   height: 4.4
   bottomRadius: 1.59097
   topRadius: 0.33672333
+--- !u!114 &8309798375364617239
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4779494224003228668}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e0654d64ae216cc498e957f69b11dc6c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SnowRoyale.Breakable
+  health: 220
+  tree: 1
+  pieces:
+  - {fileID: 4300000, guid: c50e21ec6d92fe442b06382ff93e1ec1, type: 2}
+  - {fileID: -6682300625859047079, guid: c50e21ec6d92fe442b06382ff93e1ec1, type: 2}
+  - {fileID: 3483725012179806963, guid: c50e21ec6d92fe442b06382ff93e1ec1, type: 2}
+  - {fileID: 693967096342800688, guid: c50e21ec6d92fe442b06382ff93e1ec1, type: 2}
+  - {fileID: -7387011037249179648, guid: c50e21ec6d92fe442b06382ff93e1ec1, type: 2}
+  - {fileID: 5959292761761720377, guid: c50e21ec6d92fe442b06382ff93e1ec1, type: 2}
+  - {fileID: -4041976224386182287, guid: c50e21ec6d92fe442b06382ff93e1ec1, type: 2}
+  - {fileID: -8198659178111583095, guid: c50e21ec6d92fe442b06382ff93e1ec1, type: 2}
+  - {fileID: -6153593278756813470, guid: c50e21ec6d92fe442b06382ff93e1ec1, type: 2}
+  spots:
+  - {x: 0.6110025, y: 0.36074123, z: 0.36340922}
+  - {x: -0.021064145, y: 3.8982558, z: -0.01886932}
+  - {x: -0.31521893, y: 1.6716163, z: -0.28229964}
+  - {x: -0.6481393, y: 0.45431414, z: -0.10017182}
+  - {x: 0.15524739, y: 0.3579867, z: -0.8859088}
+  - {x: 0.13016634, y: 1.6490661, z: 0.3547233}
+  - {x: 0.4927918, y: 1.1026248, z: -0.38071293}
+  - {x: 0.029243793, y: 2.8769784, z: -0.030310664}
+  - {x: -0.19881712, y: 0.4437548, z: 0.7951679}

@@ -14,18 +14,16 @@ namespace SnowRoyale
         [SerializeField] Text stormText;
         [SerializeField] Text weaponText;
         [SerializeField] Text feedText;
-        [SerializeField] RectTransform healthFill;
+        [SerializeField] LiquidBar healthBar, armorBar;
+        [SerializeField] Text boostText;
         [SerializeField] RectTransform zoneArrow;
         [SerializeField] Button swapButton;
         [SerializeField] Text swapText;
-        [SerializeField] GameObject startPanel;
-        [SerializeField] Button startButton;
-        [SerializeField] Button onlineButton;
-        [SerializeField] Text onlineStatus;
         [SerializeField] GameObject endPanel;
         [SerializeField] Text endTitle;
         [SerializeField] Text endDetail;
         [SerializeField] Button againButton;
+        [SerializeField] Button homeButton;
 
         MatchManager match;
         Rect appliedSafeArea;
@@ -35,7 +33,7 @@ namespace SnowRoyale
         int shownKills = -1;
         int shownAmmo = -1;
         int shownStorm = -1;
-        string shownStatus;
+        int shownBoost = -1, shownScan = -1;
         float feedUntil;
         CanvasGroup cover;
 
@@ -43,13 +41,11 @@ namespace SnowRoyale
         {
             match = owner;
             match.StateChanged += OnStateChanged;
-            startButton.onClick.AddListener(match.StartMatch);
-            onlineButton.onClick.AddListener(match.PlayOnline);
-            againButton.onClick.AddListener(match.Restart);
+            againButton.onClick.AddListener(() => match.Restart(true));
+            homeButton.onClick.AddListener(() => match.Restart(false));
             swapButton.onClick.AddListener(match.SwapWeapon);
             swapButton.gameObject.SetActive(false);
             endPanel.SetActive(false);
-            startPanel.SetActive(true);
             feedText.text = string.Empty;
         }
 
@@ -60,7 +56,6 @@ namespace SnowRoyale
 
         void OnStateChanged(MatchState state)
         {
-            startPanel.SetActive(state == MatchState.Ready);
             if (state == MatchState.Countdown || state == MatchState.Running) feedText.text = string.Empty;
             bool over = state == MatchState.Won || state == MatchState.Lost || state == MatchState.Disconnected;
             endPanel.SetActive(over);
@@ -92,27 +87,9 @@ namespace SnowRoyale
             feedUntil = Time.time + FeedSeconds;
         }
 
-        void TickMenu()
-        {
-            if (match.State != MatchState.Ready) return;
-            bool idle = !match.IsJoining;
-            if (startButton.gameObject.activeSelf != idle) startButton.gameObject.SetActive(idle);
-            if (onlineButton.gameObject.activeSelf != idle)
-            {
-                onlineButton.gameObject.SetActive(idle);
-                // While waiting, the message moves up to where the buttons were.
-                onlineStatus.rectTransform.anchoredPosition = new Vector2(0f, idle ? -270f : -70f);
-            }
-            string status = match.OnlineStatus;
-            if (shownStatus == status) return;
-            shownStatus = status;
-            onlineStatus.text = status;
-        }
-
         public void Tick()
         {
             ApplySafeArea();
-            TickMenu();
             Combatant player = match.Player;
             if (player == null) return;
 
@@ -137,8 +114,18 @@ namespace SnowRoyale
                     : $"{shownWeapon.displayName}\n{ammo} / {shownWeapon.magazine}";
             }
 
-            float health = player.Health / player.MaxHealth;
-            if (!Mathf.Approximately(healthFill.localScale.x, health)) healthFill.localScale = new Vector3(health, 1f, 1f);
+            healthBar.Show(player.Health / player.MaxHealth);
+
+            float armor = player.Armor / Combatant.FullArmor;
+            if (armorBar.gameObject.activeSelf != armor > 0f) armorBar.gameObject.SetActive(armor > 0f);
+            armorBar.Show(armor);
+            int boost = Mathf.CeilToInt(player.BoostLeft), scan = Mathf.CeilToInt(player.ScanLeft);
+            if (shownBoost != boost || shownScan != scan)
+            {
+                shownBoost = boost;
+                shownScan = scan;
+                boostText.text = (scan > 0 ? $"UAV  {scan}\n" : string.Empty) + (boost > 0 ? $"SPEED +{Mathf.RoundToInt((Combatant.Boost - 1f) * 100f)}%  {boost}" : string.Empty);
+            }
 
             TickStorm(player);
             TickSwap(player);
@@ -158,6 +145,15 @@ namespace SnowRoyale
                 shownStorm = -1;
                 stormText.color = Color.white;
                 stormText.text = $"Get ready! {match.SecondsToStart}";
+                return;
+            }
+            if (storm.IsCalm)
+            {
+                if (zoneArrow.gameObject.activeSelf) zoneArrow.gameObject.SetActive(false);
+                if (shownStorm == -2) return;
+                shownStorm = -2;
+                stormText.color = Color.white;
+                stormText.text = "Practice: the bots do not shoot";
                 return;
             }
             bool outside = player.IsAlive && storm.IsOutside(player.Position);

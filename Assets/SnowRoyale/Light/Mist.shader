@@ -9,7 +9,7 @@ Shader "SnowRoyale/Mist"
         _Clouds ("Clouds", 2D) = "white" {}
         _Shade ("Colour in the shade", Color) = (0.5, 0.62, 0.86, 1)
         _Sun ("Colour in the sun", Color) = (1, 0.94, 0.84, 1)
-        _Flash ("Colour of shots", Color) = (1, 0.5, 0.18, 1)
+        _Flash ("Colour of shots", Color) = (0.25, 0.6, 1, 1)
         _Power ("How thick", Range(0, 1)) = 0.3
     }
     SubShader

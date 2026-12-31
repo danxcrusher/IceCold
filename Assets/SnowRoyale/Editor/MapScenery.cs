@@ -11,13 +11,15 @@ namespace SnowRoyale.EditorTools
     sealed class MapScenery
     {
         const string Prefabs = "Assets/SnowRoyale/Prefabs/";
+        /// <summary>Trees are this many times bigger than their models.</summary>
+        const float Big = 3f;
 
         readonly Func<float, float, float> height, slope, ice, rock;
         readonly float half;
         readonly Vector2 valley;
         readonly string made;
         readonly System.Random random = new System.Random(2026);
-        /// <summary>Taken spots, sorted into squares of 8 metres so looking for a free one is quick.</summary>
+        /// <summary>Taken spots, sorted into squares of 16 metres so looking for a free one is quick.</summary>
         readonly Dictionary<Vector2Int, List<Vector3>> taken = new();
 
         public MapScenery(Func<float, float, float> height, Func<float, float, float> slope, Func<float, float, float> ice,
@@ -53,18 +55,24 @@ namespace SnowRoyale.EditorTools
             MakeCover($"{Prefabs}Rock.prefab", made);
             Scatter(Own("Rock"), 210, 5f, 0.8f, 1.5f, 0.75f, p => Open(p) + rock(p.x, p.y), Group("Rocks"));
             GameObject[] crates = CrateBuilder.Crates;
-            Scatter(crates[0], 190, 6f, 1f, 1f, 0.3f, Open, Group("Crates"), crates[1]);
-            // One tree in many sizes, all turned differently. Real trees are taller, but they would hide the fighters.
+            Scatter(crates[0], 150, 9f, 2f, 2f, 0.3f, Open, Group("Crates"), crates[1]);
+            // One tree in many sizes, all turned differently. They are huge, so they stand far enough apart to walk and
+            // fight between them.
             GameObject tree = Plant("SnowTree", TreeBuilder.Tree, 0.4f), bush = Plant("SnowBush", TreeBuilder.Bush, 0f);
-            Transform trees = Group("Trees");
-            Scatter(tree, 560, 4f, 0.7f, 1.05f, 0.55f, Woods, trees);
-            Scatter(tree, 450, 4.3f, 0.95f, 1.35f, 0.6f, Hills, trees);
-            Scatter(tree, 60, 4.5f, 0.9f, 1.25f, 0.5f, Open, trees);
+            Transform trees = Group("Trees"), twisty = Group("Twisty Trees");
+            // In small rounds, so all kinds stand mixed. More than half of them are the curved ones.
+            const int rounds = 6;
+            for (int round = 0; round < rounds; round++)
+            {
+                foreach (GameObject kind in NewTreeBuilder.Twisty)
+                {
+                    Scatter(kind, 8, 12f, 0.9f * Big, 1.15f * Big, 0.2f, Woods, twisty, leans: true);
+                    Scatter(kind, 6, 13f, 0.9f * Big, 1.15f * Big, 0.2f, Open, twisty, leans: true);
+                }
+                Scatter(NewTreeBuilder.Pine, 13, 10f, 0.8f * Big, 1.2f * Big, 0.55f, round % 2 == 0 ? Woods : Hills, trees);
+                Scatter(tree, 12, 10f, 0.7f * Big, 1.2f * Big, 0.55f, round % 2 == 0 ? Hills : Woods, trees);
+            }
             Scatter(bush, 90, 3f, 0.8f, 1.3f, 0.6f, Open, Group("Bushes"));
-            // The newer trees come last, so everything above stays where it always was.
-            Scatter(NewTreeBuilder.Pine, 200, 4.3f, 0.8f, 1.2f, 0.55f, Woods, trees);
-            Transform twisty = Group("Twisty Trees");
-            foreach (GameObject kind in NewTreeBuilder.Twisty) Scatter(kind, 70, 6f, 0.9f, 1.15f, 0.22f, Open, twisty, leans: true);
             ShadowBuilder.Lay(scenery, shade, height, half);
         }
 
@@ -81,15 +89,17 @@ namespace SnowRoyale.EditorTools
                 Remember(p, spacing);
                 var made = (GameObject)PrefabUtility.InstantiatePrefab(everySecond != null && placed % 2 == 1 ? everySecond : prefab, parent);
                 // Sink it a little, so no gap shows on the downhill side.
-                made.transform.SetPositionAndRotation(at + Vector3.down * (0.08f + slope(p.x, p.y) * 0.3f), Quaternion.Euler(0f, Range(0f, 360f), 0f));
+                made.transform.SetPositionAndRotation(at + Vector3.down * (0.08f + slope(p.x, p.y) * 0.3f * Mathf.Max(1f, scale)), Quaternion.Euler(0f, Range(0f, 360f), 0f));
                 if (leans)
                 {
                     // It stands on a wide flat piece of snow, which has to lie on the hill.
-                    var up = new Vector3(height(p.x - 1f, p.y) - height(p.x + 1f, p.y), 2f, height(p.x, p.y - 1f) - height(p.x, p.y + 1f));
-                    made.transform.SetPositionAndRotation(at + Vector3.down * 0.3f, Quaternion.FromToRotation(Vector3.up, up) * made.transform.rotation);
+                    float r = scale;
+                    var up = new Vector3(height(p.x - r, p.y) - height(p.x + r, p.y), 2f * r, height(p.x, p.y - r) - height(p.x, p.y + r));
+                    made.transform.SetPositionAndRotation(at + Vector3.down * (0.3f * scale), Quaternion.FromToRotation(Vector3.up, up) * made.transform.rotation);
                 }
                 if (everySecond != null) made.transform.rotation = CrateBuilder.ShowYeti(made.transform.rotation);
                 made.transform.localScale = Vector3.one * scale;
+                if (everySecond != null) Stack(made, placed, prefab, everySecond);
                 // Our own pieces carry a flat shadow that would cut into hills. It is drawn on the snow below instead.
                 var look = made.GetComponent<MeshRenderer>();
                 look.shadowCastingMode = ShadowCastingMode.On;
@@ -100,7 +110,22 @@ namespace SnowRoyale.EditorTools
             if (placed < count) Debug.LogWarning($"SnowRoyale: only {placed} of {count} {prefab.name} fitted on the map.");
         }
 
-        static Vector2Int Square(Vector2 p) => new Vector2Int(Mathf.FloorToInt(p.x / 8f), Mathf.FloorToInt(p.y / 8f));
+        /// <summary>Of ten crates, three carry a second one and two carry two more.</summary>
+        void Stack(GameObject bottom, int number, GameObject one, GameObject other)
+        {
+            int more = (number * 7 % 10) switch { 0 or 1 or 2 => 1, 3 or 4 => 2, _ => 0 };
+            for (int k = 1; k <= more; k++)
+            {
+                var made = (GameObject)PrefabUtility.InstantiatePrefab((number + k) % 2 == 1 ? other : one, bottom.transform.parent);
+                float size = bottom.transform.localScale.y;
+                // Not perfectly straight, but always with a yeti in view.
+                made.transform.SetPositionAndRotation(bottom.transform.position + Vector3.up * (k * CrateBuilder.Height * size),
+                    CrateBuilder.ShowYeti(bottom.transform.rotation * Quaternion.Euler(0f, Range(-14f, 14f), 0f)));
+                made.transform.localScale = bottom.transform.localScale;
+            }
+        }
+
+        static Vector2Int Square(Vector2 p) => new Vector2Int(Mathf.FloorToInt(p.x / 16f), Mathf.FloorToInt(p.y / 16f));
 
         bool Crowded(Vector2 p, float spacing)
         {
@@ -150,6 +175,7 @@ namespace SnowRoyale.EditorTools
                 // A white tree over a white yeti hides it even when see-through, so this one turns into green glass.
                 Material ghost = Ghost(TreeBuilder.Material, made);
                 ghost.SetColor("_BaseColor", new Color(0.35f, 0.55f, 0.47f));
+                ShardBuilder.Tree(path);
             }
             return AssetDatabase.LoadAssetAtPath<GameObject>(path);
         }

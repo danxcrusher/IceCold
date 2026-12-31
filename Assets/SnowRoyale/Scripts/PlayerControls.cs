@@ -4,9 +4,8 @@ using UnityEngine.InputSystem;
 namespace SnowRoyale
 {
     /// <summary>
-    /// Touch sticks and buttons on phones, WASD and mouse on computers. The right mouse button or F locks an enemy,
-    /// the space bar rolls. A game controller works too: sticks, right trigger to shoot, B to roll, left trigger to lock,
-    /// X to reload and Y to take a gun.
+    /// Touch sticks and buttons on phones, WASD and mouse on computers. The space bar rolls. A game controller works too:
+    /// sticks, right trigger to shoot, B to roll, X to reload and Y to take a gun.
     /// </summary>
     public sealed class PlayerControls : MonoBehaviour
     {
@@ -14,19 +13,26 @@ namespace SnowRoyale
         [SerializeField] VirtualStick aimStick;
         [Tooltip("Shoots where the yeti looks, or at the locked enemy, for as long as it is held.")]
         [SerializeField] HoldButton shootButton;
-        [Tooltip("Locks the best enemy, or lets go of the locked one.")]
-        [SerializeField] HoldButton lockButton;
         [Tooltip("Rolls where the move stick points.")]
         [SerializeField] HoldButton rollButton;
+        [Tooltip("Puts a new magazine into the gun.")]
+        [SerializeField] HoldButton reloadButton;
         [SerializeField] GameObject touchRoot;
         [Tooltip("Show the touch sticks in the Editor so they can be tried with a mouse.")]
         [SerializeField] bool forceTouch;
 
         bool touch;
         AimAssist assist;
-        CanvasRenderer rollLook;
+        CanvasRenderer rollLook, reloadLook;
+        bool wasRolling;
+        /// <summary>Where the stick was held when a roll ended. It must be let go or pushed another way to run again.</summary>
+        Vector2 stale;
         bool padInUse;
-        bool triggerHeld;
+        /// <summary>Degrees the stick has to turn to count as a new push after a roll.</summary>
+        const float NewPush = 60f;
+        /// <summary>This long after the mouse was moved the player still counts as aiming by hand, in seconds.</summary>
+        const float MouseRests = 0.5f;
+        float mouseMoved = -9f;
 
         public bool SwapPressed { get; private set; }
 
@@ -34,6 +40,7 @@ namespace SnowRoyale
         {
             assist = help;
             rollLook = rollButton.GetComponent<CanvasRenderer>();
+            reloadLook = reloadButton.GetComponent<CanvasRenderer>();
             touch = forceTouch || Application.isMobilePlatform;
             touchRoot.SetActive(touch);
         }
@@ -45,8 +52,10 @@ namespace SnowRoyale
             Vector2 aim = aimStick.Value;
             bool shoot = shootButton.IsHeld;
             bool fire = shoot || aim.sqrMagnitude > 0.2f;
-            bool lockOn = lockButton.TakePress();
             bool dodge = rollButton.TakePress();
+            if (reloadButton.TakePress()) player.Reload();
+            // Pale while there is nothing to reload.
+            if (touch) reloadLook.SetAlpha(player.IsReloading || player.Ammo >= player.Weapon.magazine ? 0.35f : 1f);
             SwapPressed = false;
 
             Keyboard keys = Keyboard.current;
@@ -58,15 +67,15 @@ namespace SnowRoyale
                 if (keys.aKey.isPressed || keys.leftArrowKey.isPressed) move.x -= 1f;
                 if (keys.rKey.wasPressedThisFrame) player.Reload();
                 SwapPressed = keys.eKey.wasPressedThisFrame;
-                lockOn |= keys.fKey.wasPressedThisFrame;
                 dodge |= keys.spaceKey.wasPressedThisFrame;
             }
-            ReadPad(player, ref move, ref aim, ref fire, ref lockOn, ref dodge);
+            ReadPad(player, ref move, ref aim, ref fire, ref dodge);
 
             Vector3 aimWorld = new Vector3(aim.x, 0f, aim.y);
             // Pushing the stick further throws a grenade further, up to the edge of the screen.
             float distance = aimWorld.sqrMagnitude < 0.01f ? 0f
                 : rig.EdgeDistance(player.Weapon, aimWorld.normalized) * Mathf.InverseLerp(0.35f, 1f, aim.magnitude);
+            bool pointing = true;
             Mouse mouse = Mouse.current;
             if (!touch && !padInUse && mouse != null)
             {
@@ -83,10 +92,11 @@ namespace SnowRoyale
                 aimWorld.y = 0f;
                 distance = aimWorld.magnitude;
                 fire = mouse.leftButton.isPressed;
-                lockOn |= mouse.rightButton.wasPressedThisFrame;
+                if (mouse.delta.ReadValue().sqrMagnitude > 4f) mouseMoved = Time.time;
+                pointing = Time.time - mouseMoved < MouseRests;
             }
 
-            assist.Guide(player, lockOn, touch || padInUse, ref aimWorld, ref distance, dt);
+            assist.Guide(player, pointing, ref aimWorld, ref distance, dt);
             if (fire && aimWorld.sqrMagnitude < 0.01f)
             {
                 // The shoot button alone fires the way the yeti looks. Grenades then land in the middle of the way out.
@@ -95,24 +105,28 @@ namespace SnowRoyale
             }
 
             move = Vector2.ClampMagnitude(move, 1f);
-            player.MoveInput = new Vector3(move.x, 0f, move.y);
+            bool rolling = player.Roll != null && player.Roll.Active;
+            if (wasRolling && !rolling) stale = move;
+            else if (rolling || move.sqrMagnitude < 0.04f || Vector2.Angle(move, stale) > NewPush) stale = Vector2.zero;
+            wasRolling = rolling;
+            var wish = new Vector3(move.x, 0f, move.y);
+            player.MoveInput = stale == Vector2.zero ? wish : Vector3.zero;
             player.AimInput = aimWorld.sqrMagnitude > 0.01f ? aimWorld.normalized : Vector3.zero;
             player.AimDistance = distance;
             player.WantsFire = fire;
             // The stick is already turned the way the camera looks, so left on the stick is left on the screen.
             if (player.Roll == null) return;
-            if (dodge) player.Roll.Press(player.MoveInput);
+            if (dodge) player.Roll.Press(wish);
             // The button is pale until the next roll is ready.
             if (touch) rollLook.SetAlpha(Mathf.Lerp(0.35f, 1f, player.Roll.Readiness));
         }
 
         /// <summary>A game controller. Whatever was touched last, controller or mouse, does the aiming.</summary>
-        void ReadPad(Combatant player, ref Vector2 move, ref Vector2 aim, ref bool fire, ref bool lockOn, ref bool dodge)
+        void ReadPad(Combatant player, ref Vector2 move, ref Vector2 aim, ref bool fire, ref bool dodge)
         {
             Gamepad pad = Gamepad.current;
             if (pad == null) { padInUse = false; return; }
             Vector2 left = pad.leftStick.ReadValue(), right = pad.rightStick.ReadValue();
-            bool pulled = pad.leftTrigger.ReadValue() > 0.4f;
             if (left.sqrMagnitude > 0.1f || right.sqrMagnitude > 0.1f || pad.rightTrigger.ReadValue() > 0.4f) padInUse = true;
             Mouse mouse = Mouse.current;
             if (mouse != null && (mouse.delta.ReadValue().sqrMagnitude > 9f || mouse.leftButton.isPressed)) padInUse = false;
@@ -121,8 +135,6 @@ namespace SnowRoyale
             move += left;
             if (right.sqrMagnitude > 0.06f) aim = right;
             fire = pad.rightTrigger.ReadValue() > 0.4f;
-            lockOn |= pulled && !triggerHeld;
-            triggerHeld = pulled;
             dodge |= pad.buttonEast.wasPressedThisFrame;
             if (pad.buttonWest.wasPressedThisFrame) player.Reload();
             SwapPressed |= pad.buttonNorth.wasPressedThisFrame;

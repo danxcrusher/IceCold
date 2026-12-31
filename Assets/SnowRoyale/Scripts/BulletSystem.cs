@@ -2,7 +2,10 @@ using UnityEngine;
 
 namespace SnowRoyale
 {
-    /// <summary>Moves every bullet from one loop and reuses their objects, so shooting never allocates.</summary>
+    /// <summary>
+    /// Moves every bullet from one loop and reuses their objects, so shooting never allocates.
+    /// The bullets look like shards of ice (see IceSpray), but they fly and hurt like bullets.
+    /// </summary>
     public sealed class BulletSystem : MonoBehaviour
     {
         struct Bullet
@@ -19,6 +22,10 @@ namespace SnowRoyale
             public float damage;
             public Combatant owner;
             public bool real;
+            /// <summary>Metres until the next crystal falls off.</summary>
+            public float nextCrystal;
+            /// <summary>Shards spin around their long side, so their flat sides sparkle.</summary>
+            public float spin;
         }
 
         [SerializeField] GameObject bulletPrefab;
@@ -107,6 +114,8 @@ namespace SnowRoyale
             b.distanceLeft = range;
             b.damage = weapon.damage;
             b.knockback = weapon.knockback;
+            b.nextCrystal = 0.8f;
+            b.spin = active * 77f;
             b.view.SetPositionAndRotation(origin, Quaternion.LookRotation(direction, Vector3.up));
             b.view.gameObject.SetActive(true);
         }
@@ -130,7 +139,12 @@ namespace SnowRoyale
             // Bullets skim over the snow, but a real hill between the two fighters stops them.
             Vector3 next = GroundMap.OnGround(b.position + b.direction * step, Combatant.MuzzleHeight);
             b.lineHeight += b.tilt * step;
-            if (next.y - Combatant.MuzzleHeight > b.lineHeight + GroundMap.RidgeHeight) { SnowSpray.Hit(b.position, b.direction); return false; }
+            if (next.y - Combatant.MuzzleHeight > b.lineHeight + GroundMap.RidgeHeight) 
+            {
+                SnowSpray.Hit(b.position, b.direction);
+                IceSpray.Shatter(b.position, b.direction);
+                return false;
+            }
             Vector3 path = next - b.position;
             Vector3 from = b.position;
             while (Physics.Raycast(from, path, out RaycastHit hit, (next - from).magnitude,
@@ -144,6 +158,7 @@ namespace SnowRoyale
                     if (Vector3.Dot(next - from, path) <= 0f) break;
                     continue;
                 }
+                IceSpray.Shatter(hit.point, b.direction);
                 if (victim == null)
                 {
                     SnowSpray.Hit(hit.point, b.direction);
@@ -156,7 +171,12 @@ namespace SnowRoyale
             b.position = next;
             b.distanceLeft -= step;
             b.view.position = b.position;
-            if (path.sqrMagnitude > 0.0001f) b.view.rotation = Quaternion.LookRotation(path);
+            if (path.sqrMagnitude > 0.0001f)
+            {
+                b.spin += 1100f * dt;
+                b.view.rotation = Quaternion.LookRotation(path) * Quaternion.Euler(0f, 0f, b.spin);
+                IceSpray.Trail(ref b.nextCrystal, from, path);
+            }
             return b.distanceLeft > 0.001f;
         }
     }

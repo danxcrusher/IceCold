@@ -257,13 +257,12 @@ namespace SnowRoyale.EditorTools
             return mesh;
         }
 
-        /// <summary>Bullets, grenades and the rings under guns shine brighter than white, and shots flash.</summary>
+        /// <summary>Ice shots and the rings under guns shine brighter than white, and shots flash.</summary>
         static void Glow(MatchManager match)
         {
             const string prefabs = "Assets/SnowRoyale/Prefabs/";
             var palette = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/SnowRoyale/Art/Palette.png");
-            Shining(prefabs + "Bullet.prefab", "Bullet", Shine("BulletGlow", palette, new Color(3.2f, 2.6f, 2.2f)));
-            Shining(prefabs + "Grenade.prefab", "Grenade", Shine("GrenadeGlow", palette, new Color(2.4f, 1.8f, 1.8f)));
+            IceShotBuilder.Build();
             Shining(prefabs + "Pickup.prefab", "Glow", Shine("RingGlow", palette, new Color(0.45f, 0.95f, 1.5f)));
 
             Transform old = match.transform.Find("Flashes");

@@ -14,6 +14,8 @@ namespace SnowRoyale.EditorTools
     {
         const string Folder = "Assets/SnowRoyale/Props/Crate/", Prefabs = "Assets/SnowRoyale/Prefabs/";
         static readonly string[] Names = { "Crate", "Crate2" };
+        /// <summary>From the foot of one crate to the foot of the next one on top of it, for a crate of size 1.</summary>
+        public const float Height = 1.56f;
 
         [Serializable]
         sealed class Shapes
@@ -119,11 +121,10 @@ namespace SnowRoyale.EditorTools
             look.shadowCastingMode = ShadowCastingMode.On;
             look.lightProbeUsage = LightProbeUsage.Off;
             look.reflectionProbeUsage = ReflectionProbeUsage.Off;
-            // Exactly as big as the wooden crates were, so walking, shooting and hiding stay the same. It is taller than
-            // the crate, because nobody may walk over it.
+            // As high as the crate itself, because crates stand on top of each other.
             var body = go.AddComponent<BoxCollider>();
-            body.size = new Vector3(1.5f, 3f, 1.5f);
-            body.center = new Vector3(0f, 1.5f, 0f);
+            body.size = new Vector3(1.5f, Height, 1.5f);
+            body.center = new Vector3(0f, Height * 0.5f, 0f);
             PrefabUtility.SaveAsPrefabAsset(go, path);
             UnityEngine.Object.DestroyImmediate(go);
             MapScenery.MakeCover(path, Folder.TrimEnd('/'));

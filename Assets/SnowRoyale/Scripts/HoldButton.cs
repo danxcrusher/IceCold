@@ -11,6 +11,17 @@ namespace SnowRoyale
 
         int pointer = NoPointer;
         bool pressed;
+        float size = 1f;
+
+        /// <summary>1 is the normal size.</summary>
+        public float Size
+        {
+            set
+            {
+                size = value;
+                transform.localScale = Vector3.one * (IsHeld ? size * Pressed : size);
+            }
+        }
 
         public bool IsHeld => pointer != NoPointer;
 
@@ -33,7 +44,7 @@ namespace SnowRoyale
             if (IsHeld) return;
             pointer = e.pointerId;
             pressed = true;
-            transform.localScale = Vector3.one * Pressed;
+            transform.localScale = Vector3.one * (size * Pressed);
         }
 
         public void OnPointerUp(PointerEventData e)
@@ -44,7 +55,7 @@ namespace SnowRoyale
         void Release()
         {
             pointer = NoPointer;
-            transform.localScale = Vector3.one;
+            transform.localScale = Vector3.one * size;
         }
     }
 }

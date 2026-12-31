@@ -30,6 +30,7 @@ namespace SnowRoyale.EditorTools
                 string prefab = $"Assets/SnowRoyale/Prefabs/{name}.prefab";
                 GameObject root = PrefabUtility.LoadPrefabContents(prefab);
                 if (!root.TryGetComponent(out Breakable crate)) crate = root.AddComponent<Breakable>();
+                crate.health = 110f;
                 crate.pieces = made;
                 crate.spots = spots;
                 PrefabUtility.SaveAsPrefabAsset(root, prefab);
@@ -37,6 +38,52 @@ namespace SnowRoyale.EditorTools
             }
             AssetDatabase.SaveAssets();
             PlaceInScene();
+        }
+
+        /// <summary>
+        /// Lets a tree break. Its pieces are bunches of branches: every triangle goes to the closest of a few spots that
+        /// lie far apart.
+        /// </summary>
+        public static void Tree(string prefab)
+        {
+            const int bunches = 9;
+            GameObject root = PrefabUtility.LoadPrefabContents(prefab);
+            var whole = root.GetComponent<MeshFilter>().sharedMesh;
+            Vector3[] v = whole.vertices, n = whole.normals;
+            Vector2[] uv = whole.uv;
+            int[] t = whole.triangles;
+            Vector3 Middle(int i) => (v[t[i * 3]] + v[t[i * 3 + 1]] + v[t[i * 3 + 2]]) / 3f;
+            Vector3[] middles = Enumerable.Range(0, t.Length / 3).Select(Middle).ToArray();
+            var spots = new List<Vector3> { middles.OrderBy(m => m.y).First() };
+            while (spots.Count < bunches) spots.Add(middles.OrderByDescending(m => spots.Min(s => (s - m).sqrMagnitude)).First());
+
+            string path = $"Assets/SnowRoyale/Props/Trees/{root.name}Pieces.asset";
+            AssetDatabase.DeleteAsset(path);
+            var made = new List<Mesh>();
+            var places = new List<Vector3>();
+            foreach (var bunch in Enumerable.Range(0, middles.Length).GroupBy(i => Enumerable.Range(0, bunches).OrderBy(k => (spots[k] - middles[i]).sqrMagnitude).First()).OrderBy(g => g.Key))
+            {
+                int[] corners = bunch.SelectMany(i => new[] { t[i * 3], t[i * 3 + 1], t[i * 3 + 2] }).ToArray(), used = corners.Distinct().ToArray();
+                Vector3 middle = used.Aggregate(Vector3.zero, (sum, i) => sum + v[i]) / used.Length;
+                var number = used.Select((i, k) => (i, k)).ToDictionary(p => p.i, p => p.k);
+                var mesh = new Mesh { name = $"{root.name} Piece {made.Count + 1}" };
+                mesh.SetVertices(used.Select(i => v[i] - middle).ToList());
+                mesh.SetNormals(used.Select(i => n[i]).ToList());
+                mesh.SetUVs(0, used.Select(i => uv[i]).ToList());
+                mesh.SetTriangles(corners.Select(i => number[i]).ToList(), 0);
+                mesh.RecalculateBounds();
+                if (made.Count == 0) AssetDatabase.CreateAsset(mesh, path);
+                else AssetDatabase.AddObjectToAsset(mesh, path);
+                made.Add(mesh);
+                places.Add(middle);
+            }
+            if (!root.TryGetComponent(out Breakable tree)) tree = root.AddComponent<Breakable>();
+            tree.tree = true;
+            tree.health = 220f;
+            tree.pieces = made.ToArray();
+            tree.spots = places.ToArray();
+            PrefabUtility.SaveAsPrefabAsset(root, prefab);
+            PrefabUtility.UnloadPrefabContents(root);
         }
 
         /// <summary>Gives the open match what it needs for things that break and fall.</summary>

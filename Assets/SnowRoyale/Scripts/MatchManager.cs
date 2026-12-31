@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Unity.Netcode;
+using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using Random = UnityEngine.Random;
@@ -10,7 +11,7 @@ namespace SnowRoyale
     public enum MatchState { Ready, Countdown, Running, Finale, Won, Lost, Disconnected }
 
     /// <summary>Owns the match: spawns everyone, updates each system in a fixed order, and decides who wins.</summary>
-    public sealed class MatchManager : MonoBehaviour
+    public sealed partial class MatchManager : MonoBehaviour
     {
         static readonly string[] BotNames =
         {
@@ -24,7 +25,6 @@ namespace SnowRoyale
         [SerializeField] WeaponData startingWeapon;
         [SerializeField] WeaponData[] lootWeapons;
         [SerializeField, Range(1, 60)] int botCount = 29;
-        [SerializeField, Min(0)] int lootCount = 70;
         [SerializeField] float mapHalfSize = 100f;
 
         [SerializeField] BulletSystem bullets;
@@ -50,6 +50,8 @@ namespace SnowRoyale
         double onlineStart;
         double onlineClock;
         bool restarting;
+        /// <summary>Set by Play Again, so the fresh scene starts at once in the same mode.</summary>
+        [AutoStaticsCleanup] static bool playAtOnce;
 
         public event Action<MatchState> StateChanged;
 
@@ -60,6 +62,10 @@ namespace SnowRoyale
         public int TotalCount { get; private set; }
         public bool IsJoining { get; private set; }
         public bool IsOnline => referee != null;
+        /// <summary>What the player chose on the home page.</summary>
+        public GameMode Mode => (GameMode)GameSettings.Get(Setting.Mode);
+        /// <summary>The rules of the match that is going on.</summary>
+        public ModeRules Rules { get; private set; }
         public string OnlineStatus => online.Status;
         public int OnlineCapacity => Mathf.Min(online.MaxPlayers, botCount + 1);
         public int SecondsToStart => IsOnline ? Mathf.Max(0, Mathf.CeilToInt((float)(onlineStart - referee.Now))) : 0;
@@ -83,6 +89,7 @@ namespace SnowRoyale
         void Start()
         {
             pace.Begin();
+            GameSettings.Changed += OnSetting;
             if (Debug.isDebugBuild && !Application.isEditor) gameObject.AddComponent<SpeedLabel>().Pace = pace;
 
             bullets.Init(this);
@@ -90,26 +97,36 @@ namespace SnowRoyale
             breakables.Init(this);
             assist.Init(this);
             controls.Init(assist);
-            BuildOfflineWorld();
+            storm.Init(this, 1, ModeRules.Of(GameMode.Online, botCount));
             hud.Init(this);
+            if (!playAtOnce) return;
+            playAtOnce = false;
+            Play();
         }
 
         // The speed of time belongs to the whole game and not to this scene, so it must never stay slow.
-        void OnDestroy() => final.End();
+        void OnDestroy()
+        {
+            final.End();
+            GameSettings.Changed -= OnSetting;
+        }
+
+        void OnSetting(Setting setting)
+        {
+            if (setting is Setting.Quality or Setting.Speed) pace.Choose();
+        }
 
         /// <summary>One player and bots, all on this device.</summary>
         void BuildOfflineWorld()
         {
-            storm.Init(this, Random.Range(1, int.MaxValue));
+            Rules = ModeRules.Of(Mode, botCount);
+            storm.Init(this, Random.Range(1, int.MaxValue), Rules);
             Player = Spawn(playerPrefab, "You", true);
-            for (int i = 0; i < botCount; i++)
+            for (int i = 0; i < Rules.Bots; i++)
             {
                 AddBrain(Spawn(botPrefab, BotNames[i % BotNames.Length], false));
             }
             AliveCount = TotalCount = fighters.Count;
-
-            for (int i = 0; i < lootCount; i++)
-                loot.Drop(lootWeapons[i % lootWeapons.Length], FindOpenPoint(0f));
 
             cameraRig.Snap(Player);
         }
@@ -132,27 +149,56 @@ namespace SnowRoyale
             AliveCount = TotalCount = 0;
         }
 
-        public void StartMatch()
+        public void Play()
         {
-            if (State == MatchState.Ready && Player != null) SetState(MatchState.Running);
+            if (Mode == GameMode.Online) PlayOnline();
+            else StartMatch();
         }
 
-        /// <summary>Goes looking for other people. If that fails, the offline world comes back.</summary>
-        public async void PlayOnline()
+        /// <summary>A match on this device only.</summary>
+        public void StartMatch()
+        {
+            if (State != MatchState.Ready || IsJoining) return;
+            BuildOfflineWorld();
+            SetState(MatchState.Running);
+        }
+
+        /// <summary>Goes looking for other people. If that fails, the home page stays.</summary>
+        async void PlayOnline()
         {
             if (State != MatchState.Ready || IsJoining) return;
             IsJoining = true;
-            ClearWorld();
             bool joined = await online.JoinAsync();
             if (this == null || joined) return;
             IsJoining = false;
-            BuildOfflineWorld();
         }
 
-        public async void Restart()
+        /// <param name="code">What a friend told us, or null to open a lobby of our own.</param>
+        public async void PlayWithFriends(string code)
+        {
+            if (State != MatchState.Ready || IsJoining) return;
+            IsJoining = true;
+            bool joined = await online.JoinFriendsAsync(code);
+            if (this == null || joined) return;
+            IsJoining = false;
+        }
+
+        /// <summary>The code of the lobby with friends that we are in, or null.</summary>
+        public string LobbyCode => online.LobbyCode;
+
+        public void LeaveLobby()
+        {
+            if (State == MatchState.Ready) online.LeaveLobby();
+        }
+
+        /// <param name="again">True to play the same mode at once, false to go to the home page.</param>
+        public async void Restart(bool again)
         {
             if (restarting) return;
             restarting = true;
+            // Friends meet in their lobby again.
+            playAtOnce = again && online.LobbyCode == null;
+            FriendsPage.OpenAtOnce = again && online.LobbyCode != null;
             // With bad internet, saying goodbye can take very long, so do not wait for it forever.
             System.Threading.Tasks.Task leaving = online.LeaveAsync();
             float giveUp = Time.realtimeSinceStartup + 2f;
@@ -161,6 +207,25 @@ namespace SnowRoyale
             // The connection object outlives scenes, and the fresh scene brings its own.
             if (NetworkManager.Singleton != null) Destroy(NetworkManager.Singleton.gameObject);
             SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+        }
+
+        /// <summary>
+        /// A box is gone and may leave something behind. Only for whoever decides: the referee, or the one player when
+        /// playing alone.
+        /// </summary>
+        public void Spill(int box, Vector3 way)
+        {
+            if (breakables[box].tree || !BoxLoot.Open(lootWeapons, out byte item)) return;
+            Vector3 spot = breakables.SpotFor(box, way);
+            if (IsOnline) referee.Drop(item, spot);
+            else DropItem(item, spot, loot.NextId);
+        }
+
+        public void DropItem(byte item, Vector3 spot, int id)
+        {
+            PowerUp power = BoxLoot.PowerIn(item);
+            if (power == PowerUp.None) loot.Drop(WeaponOf((WeaponClass)item), spot, id);
+            else loot.Drop(power, spot, id);
         }
 
         /// <summary>Takes the gun the player is standing on.</summary>
@@ -206,7 +271,7 @@ namespace SnowRoyale
             bullets.Tick(dt);
             grenades.Tick(dt);
             storm.Tick(IsOnline ? OnlineStep() : dt);
-            loot.Tick(dt, focus);
+            loot.Tick(dt, focus, fighters);
         }
 
         /// <summary>Online, the referee settles knockouts so that everyone agrees on the order.</summary>
@@ -234,6 +299,7 @@ namespace SnowRoyale
                 Vector3 way = attacker != null ? (victim.Position - attacker.Position).normalized : Vector3.up;
                 Flashes.Impact(victim.Position + Vector3.up * 1.15f, way);
                 SnowSpray.Burst(victim.Position + Vector3.up * 1.1f, way * 2f, 30);
+                IceSpray.Shatter(victim.Position + Vector3.up * 1.15f, way, 2.5f);
                 cameraRig.Shake(0.5f);
                 SetState(MatchState.Finale);
                 return;
@@ -255,39 +321,35 @@ namespace SnowRoyale
 
         // ---------- Online ----------
 
-        /// <summary>The referee picks where the guns lie and where everyone starts.</summary>
-        public void PlanOnline(out Vector2[] lootSpots, out Vector2[] spawns)
+        /// <summary>The referee picks where everyone starts.</summary>
+        public void PlanOnline(out Vector2[] spawns)
         {
             taken.Clear();
             spawns = new Vector2[botCount + 1];
             for (int i = 0; i < spawns.Length; i++) spawns[i] = Flat(FindOpenPoint(14f));
-            taken.Clear();
-            lootSpots = new Vector2[lootCount];
-            for (int i = 0; i < lootSpots.Length; i++) lootSpots[i] = Flat(FindOpenPoint(0f));
         }
 
         /// <summary>Runs on every player's device at the same moment.</summary>
-        public void BeginOnline(NetMatch match, int seed, double startTime, ulong[] players, Vector2[] spawns, Vector2[] lootSpots)
+        public void BeginOnline(NetMatch match, int seed, double startTime, ulong[] players, Vector2[] spawns, bool bots)
         {
             ulong me = NetworkManager.Singleton.LocalClientId;
             int mySpot = Array.IndexOf(players, me);
-            if (mySpot < 0) { Restart(); return; }
+            if (mySpot < 0) { Restart(false); return; }
 
             ClearWorld();
+            Rules = ModeRules.Of(GameMode.Online, botCount);
             IsJoining = false;
             referee = match;
             onlineStart = startTime;
             onlineClock = 0.0;
-            storm.Init(this, seed);
-            for (int i = 0; i < lootSpots.Length; i++)
-                loot.Drop(lootWeapons[i % lootWeapons.Length], new Vector3(lootSpots[i].x, 0f, lootSpots[i].y), i);
+            storm.Init(this, seed, Rules);
 
             for (int i = 0; i < early.Count; i++)
                 if (early[i] != null) Enlist(early[i], early[i].GetComponent<Combatant>());
             early.Clear();
 
             SpawnOnline(playerPrefab, $"Player {mySpot + 1}", spawns[mySpot]);
-            if (match.IsOwner)
+            if (match.IsOwner && bots)
             {
                 for (int i = players.Length; i < spawns.Length; i++)
                     SpawnOnline(botPrefab, BotNames[(i - 1) % BotNames.Length], spawns[i]);
@@ -416,6 +478,7 @@ namespace SnowRoyale
         public void Shoot(Combatant shooter, Vector3 origin, Vector3 aim, float distance, WeaponData weapon, int seed)
         {
             Sounds.Shot(weapon, origin, shooter == Player);
+            Hearing.Fight(shooter, origin);
             Flashes.Shot(shooter.Muzzle(aim, weapon), aim, weapon);
             if (weapon.Explodes) grenades.Launch(shooter, origin, aim, distance, weapon);
             else bullets.FireShot(shooter, origin, aim, weapon, seed);
@@ -480,7 +543,8 @@ namespace SnowRoyale
         /// <summary>A random spot clear of obstacles and at least the given distance from spots handed out before.</summary>
         Vector3 FindOpenPoint(float separation)
         {
-            float limit = mapHalfSize - 5f;
+            // The referee plans before the match has its rules, and then the whole map is used.
+            float limit = State == MatchState.Ready && !IsJoining && Rules.Area > 0f ? Rules.Area : mapHalfSize - 5f;
             Vector3 point = Vector3.zero;
             for (int attempt = 0; attempt < 60; attempt++)
             {

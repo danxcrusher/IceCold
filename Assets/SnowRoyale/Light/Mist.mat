@@ -35,7 +35,7 @@ Material:
     m_Floats:
     - _Power: 0.3
     m_Colors:
-    - _Flash: {r: 1, g: 0.5, b: 0.17999998, a: 1}
+    - _Flash: {r: 0.25, g: 0.6, b: 1, a: 1}
     - _Shade: {r: 0.5, g: 0.62, b: 0.86, a: 1}
     - _Sun: {r: 1, g: 0.94, b: 0.8399999, a: 1}
   m_BuildTextureStacks: []

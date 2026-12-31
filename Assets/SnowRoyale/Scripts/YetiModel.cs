@@ -82,6 +82,7 @@ namespace SnowRoyale
         }
 
         public DodgeRoll Roll { get; set; }
+        public bool IsDrawn => look.isVisible;
         bool IsRolling => Roll != null && Roll.Active;
 
         Ragdoll fallen;
@@ -317,7 +318,7 @@ namespace SnowRoyale
         void Print(ref Step step, bool left)
         {
             step.Lifted = step.Landing = false;
-            if (running > 0.1f) Footprints.Press(step.At, step.Toes, left);
+            if (running > 0.1f) Footprints.Press(step.At, step.Toes, left, facing.position);
         }
 
         /// <summary>Leaves a print when a foot that was in the air stops going down.</summary>

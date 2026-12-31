@@ -51,6 +51,8 @@ namespace SnowRoyale
         public Vector3 NextCenter { get; private set; }
         public float NextRadius { get; private set; }
         public bool IsShrinking => phase < phases.Length && phaseTime >= phases[phase].wait;
+        /// <summary>True when there is no storm in this match.</summary>
+        public bool IsCalm { get; private set; }
         public bool IsFinished => phase >= phases.Length;
 
         public float SecondsToChange
@@ -63,14 +65,15 @@ namespace SnowRoyale
             }
         }
 
-        public void Init(MatchManager owner, int seed)
+        public void Init(MatchManager owner, int seed, ModeRules rules)
         {
             match = owner;
             dice = new System.Random(seed);
-            phase = 0;
+            IsCalm = rules.Peaceful;
+            phase = rules.StormSteps;
             phaseTime = damageTimer = 0f;
             Center = fromCenter = Vector3.zero;
-            Radius = fromRadius = startRadius;
+            Radius = fromRadius = phase > 0 ? phases[phase - 1].radius : startRadius;
             nextRing.positionCount = RingPoints;
             nextRing.loop = true;
             PickNext();
@@ -78,10 +81,11 @@ namespace SnowRoyale
             RefreshWall();
         }
 
-        public bool IsOutside(Vector3 position) => PlanarSqr(position, Center) > Radius * Radius;
+        public bool IsOutside(Vector3 position) => !IsCalm && PlanarSqr(position, Center) > Radius * Radius;
 
         public void Tick(float dt)
         {
+            if (IsCalm) return;
             // A slow frame can cross into the next phase, so carry the extra time over.
             for (phaseTime += dt; !IsFinished;)
             {
@@ -128,7 +132,7 @@ namespace SnowRoyale
             float angle = (float)dice.NextDouble() * Mathf.PI * 2f;
             NextCenter = Center + new Vector3(Mathf.Cos(angle) * reach, 0f, Mathf.Sin(angle) * reach);
 
-            bool visible = NextRadius > 0.5f;
+            bool visible = NextRadius > 0.5f && !IsCalm;
             nextRing.enabled = visible;
             if (!visible) return;
             for (int i = 0; i < RingPoints; i++)

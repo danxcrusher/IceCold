@@ -29,7 +29,7 @@ namespace SnowRoyale.EditorTools
         const string ScenePath = Root + "/Scenes/Arena.unity";
         const float MapHalf = 100f;
 
-        const int Snow = 0, Ice = 1, Pine = 2, Trunk = 3, Rock = 4, Wood = 5, Orange = 6, Purple = 7,
+        internal const int Snow = 0, Ice = 1, Pine = 2, Trunk = 3, Rock = 4, Wood = 5, Orange = 6, Purple = 7,
             Skin = 8, Gun = 9, GunMetal = 10, BarBack = 11, Green = 12, Red = 13, Tracer = 14, PineLight = 15;
 
         static readonly Color32[] Palette =
@@ -299,7 +299,6 @@ namespace SnowRoyale.EditorTools
             camera.backgroundColor = new Color(0.8f, 0.88f, 0.96f);
             camera.allowHDR = false;
             go.transform.SetPositionAndRotation(new Vector3(0f, 35.3f, -27.6f), Quaternion.Euler(52f, 0f, 0f));
-            go.AddComponent<AudioListener>();
             return go.AddComponent<CameraRig>();
         }
 
@@ -319,8 +318,6 @@ namespace SnowRoyale.EditorTools
 
             var match = Object.FindAnyObjectByType<MatchManager>();
             var hud = Object.FindAnyObjectByType<Hud>();
-            Transform start = hud.transform.Find("Safe Area/Start Panel");
-            AddOnlineMenu(hud, start, start.Find("Start").GetComponent<Button>());
             AddOnline(match);
             EditorSceneManager.MarkSceneDirty(match.gameObject.scene);
             EditorSceneManager.SaveScene(match.gameObject.scene);
@@ -386,19 +383,6 @@ namespace SnowRoyale.EditorTools
                 if (!list.Contains(prefab)) list.Add(new NetworkPrefab { Prefab = prefab });
             EditorUtility.SetDirty(list);
             return list;
-        }
-
-        static void AddOnlineMenu(Hud hud, Transform panel, Button alone)
-        {
-            Vector2 middle = new Vector2(0.5f, 0.5f);
-            Button online = MakeButton("Online", panel, middle, new Vector2(0f, -50f), new Vector2(460f, 100f), "PLAY ONLINE", out _);
-            var aloneRect = (RectTransform)alone.transform;
-            aloneRect.anchoredPosition = new Vector2(0f, -170f);
-            aloneRect.sizeDelta = new Vector2(460f, 90f);
-            alone.GetComponentInChildren<Text>().text = "PLAY ALONE";
-            Text status = Label("Online Status", panel, middle, new Vector2(0f, -270f), new Vector2(1100f, 90f), 32, TextAnchor.MiddleCenter);
-            Set(hud, "onlineButton", online);
-            Set(hud, "onlineStatus", status);
         }
 
         static void SetFlags(Object target, string field, NetworkObject.OwnershipStatus value) =>
@@ -521,6 +505,7 @@ namespace SnowRoyale.EditorTools
             Set(system, "chunk", chunk);
             Set(system, "paint", blast);
             Set(match, "grenades", system);
+            IceShotBuilder.Build();
         }
 
         static WeaponData Weapon(string displayName, WeaponClass weaponClass, float damage, int pellets, float spread,
@@ -573,7 +558,7 @@ namespace SnowRoyale.EditorTools
             Set(controls, "moveStick", move);
             Set(controls, "aimStick", aim);
             Set(controls, "touchRoot", touch.gameObject);
-            // Afterwards AimBuilder.Build adds the lock and shoot buttons and the mark round enemies.
+            // Afterwards AimBuilder.Build adds the shoot and roll buttons and the mark round enemies.
 
             Vector2 topLeft = Vector2.up, topRight = Vector2.one, top = new Vector2(0.5f, 1f), bottom = new Vector2(0.5f, 0f);
             Text alive = Label("Alive", safe, topLeft, new Vector2(30f, -24f), new Vector2(360f, 50f), 36, TextAnchor.UpperLeft);
@@ -594,13 +579,7 @@ namespace SnowRoyale.EditorTools
 
             Button swap = MakeButton("Swap", safe, bottom, new Vector2(0f, 185f), new Vector2(380f, 70f), "Take", out Text swapText);
 
-            RectTransform start = Rect("Start Panel", safe, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            Panel(start, new Color(0.05f, 0.1f, 0.2f, 0.6f)).raycastTarget = true;
-            Label("Title", start, new Vector2(0.5f, 0.5f), new Vector2(0f, 150f), new Vector2(1100f, 110f), 84, TextAnchor.MiddleCenter).text = "SNOW ROYALE";
-            Label("Goal", start, new Vector2(0.5f, 0.5f), new Vector2(0f, 60f), new Vector2(1100f, 50f), 32, TextAnchor.MiddleCenter).text =
-                "Grab a gun, beat the storm, be the last one standing";
-            Button startButton = MakeButton("Start", start, new Vector2(0.5f, 0.5f), new Vector2(0f, -60f), new Vector2(360f, 100f), "PLAY", out _);
-            AddOnlineMenu(hud, start, startButton);
+            // Afterwards HomeBuilder.Build adds the home page, the settings and the login.
 
             RectTransform end = Rect("End Panel", safe, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             Panel(end, new Color(0.05f, 0.1f, 0.2f, 0.7f)).raycastTarget = true;
@@ -614,12 +593,9 @@ namespace SnowRoyale.EditorTools
             Set(hud, "stormText", stormText);
             Set(hud, "weaponText", weapon);
             Set(hud, "feedText", feed);
-            Set(hud, "healthFill", fill);
             Set(hud, "zoneArrow", arrow);
             Set(hud, "swapButton", swap);
             Set(hud, "swapText", swapText);
-            Set(hud, "startPanel", start.gameObject);
-            Set(hud, "startButton", startButton);
             Set(hud, "endPanel", end.gameObject);
             Set(hud, "endTitle", endTitle);
             Set(hud, "endDetail", endDetail);
@@ -649,7 +625,7 @@ namespace SnowRoyale.EditorTools
         }
 
         /// <summary>For a single-point anchor the pivot matches it, so positions read as insets from that edge.</summary>
-        static RectTransform Rect(string name, Transform parent, Vector2 min, Vector2 max, Vector2 position, Vector2 size)
+        internal static RectTransform Rect(string name, Transform parent, Vector2 min, Vector2 max, Vector2 position, Vector2 size)
         {
             var rect = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>();
             rect.SetParent(parent, false);
@@ -661,7 +637,7 @@ namespace SnowRoyale.EditorTools
             return rect;
         }
 
-        static Image Panel(RectTransform rect, Color color)
+        internal static Image Panel(RectTransform rect, Color color)
         {
             var image = rect.gameObject.AddComponent<Image>();
             image.color = color;
@@ -669,7 +645,7 @@ namespace SnowRoyale.EditorTools
             return image;
         }
 
-        static Text Label(string name, Transform parent, Vector2 anchor, Vector2 position, Vector2 size, int fontSize, TextAnchor align)
+        internal static Text Label(string name, Transform parent, Vector2 anchor, Vector2 position, Vector2 size, int fontSize, TextAnchor align)
         {
             RectTransform rect = Rect(name, parent, anchor, anchor, position, size);
             var text = rect.gameObject.AddComponent<Text>();
@@ -776,7 +752,7 @@ namespace SnowRoyale.EditorTools
             return material;
         }
 
-        static Mesh SaveMesh(string name, LowPolyMesh source)
+        internal static Mesh SaveMesh(string name, LowPolyMesh source)
         {
             var mesh = new Mesh();
             source.WriteTo(mesh);
@@ -808,7 +784,7 @@ namespace SnowRoyale.EditorTools
             return go;
         }
 
-        static GameObject Visual(string name, Transform parent, Mesh mesh, params Material[] materials)
+        internal static GameObject Visual(string name, Transform parent, Mesh mesh, params Material[] materials)
         {
             GameObject go = Child(name, parent);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
@@ -821,13 +797,13 @@ namespace SnowRoyale.EditorTools
             return go;
         }
 
-        static void Set(Object target, string field, Object value)
+        internal static void Set(Object target, string field, Object value)
         {
             if (value == null) throw new System.ArgumentNullException(field, $"{target.GetType().Name}.{field} would be left empty");
             Edit(target, field, p => p.objectReferenceValue = value);
         }
 
-        static void Set(Object target, string field, float value) =>
+        internal static void Set(Object target, string field, float value) =>
             Edit(target, field, p => p.floatValue = value);
 
         static void SetArray(Object target, string field, params Object[] values) => Edit(target, field, p =>

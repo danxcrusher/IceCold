@@ -35,12 +35,15 @@ namespace SnowRoyale
         [SerializeField] Transform circle;
         [SerializeField] Mesh chunk;
         [SerializeField] Material paint;
+        [Tooltip("What flies away when it bursts.")]
+        [SerializeField] Mesh shard;
+        [SerializeField] Material ice;
         [SerializeField, Min(4)] int capacity = 48;
 
-        static readonly Color Fire = new Color(1f, 0.62f, 0.2f), Spark = new Color(1f, 0.85f, 0.4f), Slush = new Color(0.62f, 0.76f, 0.92f);
-        static readonly Color[] Heat =
+        /// <summary>From the middle of the burst to its rim.</summary>
+        static readonly Color[] Cold =
         {
-            new Color(1f, 0.95f, 0.7f), Spark, Fire, new Color(0.95f, 0.4f, 0.15f), new Color(0.45f, 0.42f, 0.5f), new Color(0.65f, 0.66f, 0.75f)
+            new Color(0.95f, 1f, 1f), new Color(0.6f, 0.92f, 1f), new Color(0.25f, 0.7f, 1f), new Color(0.1f, 0.42f, 0.95f), new Color(0.45f, 0.62f, 0.88f), new Color(0.78f, 0.87f, 0.97f)
         };
 
         Grenade[] grenades;
@@ -61,11 +64,11 @@ namespace SnowRoyale
                 grenades[i].view = view.transform;
                 grenades[i].trail = view.GetComponent<TrailRenderer>();
             }
-            flash = Burst("Flash", 200, 0f, new AnimationCurve(new Keyframe(0f, 0.3f), new Keyframe(0.35f, 1f), new Keyframe(1f, 0f)));
-            chunks = Burst("Chunks", 400, 2f, AnimationCurve.Linear(0f, 1f, 1f, 0f));
+            flash = Burst("Flash", 200, chunk, paint, 0f, new AnimationCurve(new Keyframe(0f, 0.3f), new Keyframe(0.35f, 1f), new Keyframe(1f, 0f)));
+            chunks = Burst("Chunks", 400, shard, ice, 2f, AnimationCurve.Linear(0f, 1f, 1f, 0f));
         }
 
-        ParticleSystem Burst(string label, int most, float gravity, AnimationCurve size)
+        ParticleSystem Burst(string label, int most, Mesh piece, Material skin, float gravity, AnimationCurve size)
         {
             var holder = new GameObject(label);
             holder.transform.SetParent(transform, false);
@@ -84,8 +87,8 @@ namespace SnowRoyale
             grow.size = new ParticleSystem.MinMaxCurve(1f, size);
             var look = holder.GetComponent<ParticleSystemRenderer>();
             look.renderMode = ParticleSystemRenderMode.Mesh;
-            look.mesh = chunk;
-            look.sharedMaterial = paint;
+            look.mesh = piece;
+            look.sharedMaterial = skin;
             look.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             return system;
         }
@@ -158,6 +161,7 @@ namespace SnowRoyale
         {
             ShowBlast(g.position, g.radius);
             Sounds.Boom(g.position);
+            Hearing.Fight(null, g.position);
             Flashes.Blast(g.position, g.radius);
             if (!g.real) return;
             match.Breakables.Blast(g.position, g.radius, g.damage);
@@ -184,7 +188,7 @@ namespace SnowRoyale
 
         void ShowBlast(Vector3 at, float radius)
         {
-            // Hot puffs in the middle and smoke around them, each in its own shade so the flat colours do not melt together.
+            // Bright frost in the middle and snow clouds around it, each in its own shade so the flat colours do not melt together.
             const int count = 18;
             for (int i = 0; i < count; i++)
             {
@@ -198,7 +202,7 @@ namespace SnowRoyale
                     rotation3D = Random.insideUnitSphere * 180f,
                     startLifetime = Random.Range(0.3f, 0.5f) + (1f - middle) * 0.2f,
                     startSize = radius * Random.Range(0.3f, 0.5f),
-                    startColor = Heat[i * Heat.Length / count]
+                    startColor = Cold[i * Cold.Length / count]
                 }, 1);
             }
             // Thrown so that they come down close to the real edge of the explosion.
@@ -211,7 +215,8 @@ namespace SnowRoyale
                 chunks.Emit(new ParticleSystem.EmitParams
                 {
                     position = at + Vector3.up * 0.3f, velocity = way + Vector3.up * Random.Range(3f, 6.5f), startLifetime = life,
-                    startSize = Random.Range(0.45f, 1f), startColor = i % 3 == 0 ? Spark : i % 3 == 1 ? Fire : Slush
+                    rotation3D = Random.insideUnitSphere * 180f, angularVelocity3D = Random.insideUnitSphere * 600f,
+                    startSize = Random.Range(0.4f, 0.9f), startColor = i % 3 == 0 ? new Color(0.65f, 0.8f, 0.95f) : Color.white
                 }, 1);
             }
 

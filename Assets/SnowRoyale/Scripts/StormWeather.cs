@@ -64,7 +64,7 @@ namespace SnowRoyale
             away.y = 0f;
             // Behind the front the roar gets a little quieter again.
             float ahead = storm.Radius - away.magnitude;
-            Sounds.Weather(eye, deep, ahead > 0f ? 1f - Mathf.Clamp01(ahead / WindReach) : Mathf.Lerp(1f, 0.6f, -ahead / WindReach), power);
+            Sounds.Weather(match.Watched, away, deep, ahead > 0f ? 1f - Mathf.Clamp01(ahead / WindReach) : Mathf.Lerp(1f, 0.6f, -ahead / WindReach), power);
             rolled += Mathf.Lerp(0.35f, 1.5f, Mathf.InverseLerp(0.4f, 1f, power)) * dt;
             if (me.IsAlive && match.State == MatchState.Running)
                 match.CameraRig.Rumble(tremble * Mathf.InverseLerp(0.4f, 1f, power) * (1f - Mathf.Clamp01(Mathf.Abs(ahead) / TremblesFrom)));

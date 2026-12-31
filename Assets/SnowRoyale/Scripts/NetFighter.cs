@@ -15,6 +15,7 @@ namespace SnowRoyale
 
         readonly NetworkVariable<FixedString32Bytes> sharedName = new(writePerm: NetworkVariableWritePermission.Owner);
         readonly NetworkVariable<byte> sharedHealth = new(150, writePerm: NetworkVariableWritePermission.Owner);
+        readonly NetworkVariable<byte> sharedArmor = new(writePerm: NetworkVariableWritePermission.Owner);
         readonly NetworkVariable<byte> sharedWeapon = new(writePerm: NetworkVariableWritePermission.Owner);
 
         /// <summary>Stopping is said a few times, because a movement message may get lost.</summary>
@@ -32,7 +33,9 @@ namespace SnowRoyale
 
         public bool IsBot => isBot;
         public string DisplayName => sharedName.Value.ToString();
+        /// <summary>Health and armor together.</summary>
         public float Health => sharedHealth.Value;
+        public float Armor => sharedArmor.Value;
         public WeaponClass Weapon => (WeaponClass)sharedWeapon.Value;
 
         /// <summary>Called by the owner just before the fighter appears for everyone.</summary>
@@ -60,8 +63,10 @@ namespace SnowRoyale
         }
 
         /// <summary>Owner only: passes on whatever changed. Unchanged values are not sent.</summary>
-        public void Share(float health, WeaponClass weapon)
+        /// <param name="health">Together with the armor.</param>
+        public void Share(float health, float armor, WeaponClass weapon)
         {
+            sharedArmor.Value = (byte)Mathf.Clamp(Mathf.CeilToInt(armor), 0, 255);
             sharedHealth.Value = (byte)Mathf.Clamp(Mathf.CeilToInt(health), 0, 255);
             sharedWeapon.Value = (byte)weapon;
         }

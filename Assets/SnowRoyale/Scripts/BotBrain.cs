@@ -9,7 +9,9 @@ namespace SnowRoyale
         const float FarThink = 0.7f;
         const float FarDistance = 35f;
         const float MaxSight = 19f;
-        const float LootSearch = 60f;
+        const float LootSearch = 45f, BoxSearch = 90f;
+        /// <summary>From here a bot shoots at a box, in metres.</summary>
+        const float BoxRange = 8f;
         const float TooCloseForGrenades = 5f;
         /// <summary>How often a bot that was just hurt tries to roll out of the way.</summary>
         const float RollChance = 0.12f;
@@ -27,6 +29,9 @@ namespace SnowRoyale
         float reactAt;
         float strafe = 1f;
         float stuckTime;
+        /// <summary>The box it wants to open, or -1.</summary>
+        int box = -1;
+        float noBoxUntil;
 
         public BotBrain(MatchManager owner, Combatant body)
         {
@@ -50,6 +55,7 @@ namespace SnowRoyale
             self.MoveInput = heading;
             if (target == null || !target.IsAlive)
             {
+                if (OpenBox()) return;
                 self.AimInput = Vector3.zero;
                 self.WantsFire = false;
                 return;
@@ -59,8 +65,31 @@ namespace SnowRoyale
             self.AimInput = Quaternion.Euler(0f, aimError, 0f) * toTarget.normalized;
             float distance = toTarget.magnitude;
             self.AimDistance = distance + throwError;
-            self.WantsFire = time >= reactAt && distance < Sight(toTarget)
+            self.WantsFire = !match.Rules.Peaceful && time >= reactAt && distance < Sight(toTarget)
                 && (!self.Weapon.Explodes || distance > TooCloseForGrenades);
+        }
+
+        /// <summary>Shoots at the box it stands in front of.</summary>
+        bool OpenBox()
+        {
+            if (box < 0 || match.Breakables[box].IsBroken) return false;
+            Vector3 to = Planar(match.Breakables[box].transform.position - self.Position);
+            if (to.magnitude > BoxRange) return false;
+            self.MoveInput = Vector3.zero;
+            self.AimInput = to.normalized;
+            self.AimDistance = to.magnitude;
+            self.WantsFire = true;
+            return true;
+        }
+
+        /// <summary>Looks for a gun first. Later it only opens boxes that are on its way.</summary>
+        void PickBox(float time)
+        {
+            box = -1;
+            if (match.Rules.Peaceful || target != null || time < noBoxUntil || self.Weapon.Explodes) return;
+            bool needsGun = self.Weapon.weaponClass == WeaponClass.Pistol;
+            if (!needsGun && self.Armor > 0f) return;
+            box = match.Breakables.NearestBox(self.Position, needsGun ? BoxSearch : BoxRange * 2f);
         }
 
         void Think(float time, float interval)
@@ -79,12 +108,15 @@ namespace SnowRoyale
 
             if (self.Weapon.weaponClass == WeaponClass.Pistol) match.Loot.TryTake(self);
 
+            PickBox(time);
             heading = Steer(ChooseDirection());
 
             stuckTime = Planar(self.Position - lastPosition).sqrMagnitude < 0.01f ? stuckTime + interval : 0f;
             lastPosition = self.Position;
-            if (stuckTime > 1f)
+            // Standing in front of a box is not being stuck, unless something is in the way.
+            if (stuckTime > (self.WantsFire && target == null ? 8f : 1f))
             {
+                noBoxUntil = time + 8f;
                 stuckTime = 0f;
                 goal = match.RandomPointInNextZone();
             }
@@ -108,9 +140,13 @@ namespace SnowRoyale
                 return (forward * push + side * 0.8f).normalized;
             }
 
-            if (self.Weapon.weaponClass == WeaponClass.Pistol &&
-                match.Loot.TryFindNearest(self.Position, LootSearch, out Vector3 loot))
+            if (match.Loot.TryFindNearest(self, LootSearch, out Vector3 loot))
+            {
                 goal = loot;
+                box = -1;
+            }
+            else if (box >= 0)
+                goal = match.Breakables[box].transform.position;
             else if (Planar(goal - self.Position).sqrMagnitude < 4f)
                 goal = match.RandomPointInNextZone();
 

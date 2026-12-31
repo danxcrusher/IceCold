@@ -611,7 +611,6 @@ namespace SnowRoyale.EditorTools
             Set(match, so =>
             {
                 so.FindProperty("mapHalfSize").floatValue = MapHalf;
-                so.FindProperty("lootCount").intValue = 170;
             });
             Set(Object.FindAnyObjectByType<Storm>(), so =>
             {

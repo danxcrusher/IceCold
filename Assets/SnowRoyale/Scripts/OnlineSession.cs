@@ -3,8 +3,6 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using Unity.Netcode;
 using Unity.Netcode.Transports.UTP;
-using Unity.Services.Authentication;
-using Unity.Services.Core;
 using Unity.Services.Multiplayer;
 using UnityEngine;
 
@@ -33,7 +31,7 @@ namespace SnowRoyale
         /// Only games with the same number meet online. Raise it whenever a change means that an older app
         /// would not understand a newer one: other messages, other weapons, or another map.
         /// </summary>
-        const string OnlineVersion = "6";
+        const string OnlineVersion = "7";
 
         [SerializeField, Range(2, 30)] int maxPlayers = 30;
         [Tooltip("How many seconds a new room waits for more people before it starts.")]
@@ -51,6 +49,10 @@ namespace SnowRoyale
         bool closestFailed;
         bool leaving;
         bool refereeSpawned;
+        bool withFriends, walkedOut;
+
+        /// <summary>What friends type in to come to this lobby. Null in a match with strangers.</summary>
+        public string LobbyCode => withFriends && session != null ? session.Code : null;
 
         /// <summary>Something to show the player while they wait, or empty.</summary>
         public string Status { get; private set; } = string.Empty;
@@ -64,6 +66,7 @@ namespace SnowRoyale
         {
             if (busy || session != null) return false;
             busy = true;
+            withFriends = false;
             Status = "Connecting...";
             string problem = string.Empty;
             for (int attempt = 0; attempt < Attempts; attempt++)
@@ -92,6 +95,73 @@ namespace SnowRoyale
             return false;
         }
 
+        /// <summary>Opens a lobby that only people with the code can find, or goes to one.</summary>
+        /// <param name="code">The code of a friend, or null for a new lobby.</param>
+        /// <returns>True once the match has started.</returns>
+        public async Task<bool> JoinFriendsAsync(string code)
+        {
+            if (busy || session != null) return false;
+            busy = withFriends = true;
+            walkedOut = false;
+            string problem = string.Empty;
+            // A new lobby gets a second chance, because the closest server may be the problem.
+            for (int attempt = code == null ? 0 : 1; attempt < 2; attempt++)
+            {
+                Status = code == null ? "Opening your lobby..." : "Going to your friend...";
+                bool wasThere = false;
+                try
+                {
+                    await PrepareAsync();
+                    if (this == null) return false;
+                    wasThere = code == null ? await OpenRoomAsync() : await EnterAsync(code);
+                    if (this == null) return false;
+                    if (wasThere && await GatherAsync()) { busy = false; return true; }
+                    problem = wasThere ? "The lobby has closed." : "That did not work. Try again.";
+                }
+                catch (OtherVersion)
+                {
+                    problem = "Your friend has another version of the game.\nClose the game on both sides and open it again.";
+                }
+                // A letter that codes never have gives an error about the session code.
+                catch (Exception e) when (code != null && (e.Message.Contains("session code") || (e as SessionException)?.Error
+                    is SessionError.SessionNotFound or SessionError.InvalidParameter or SessionError.Forbidden or SessionError.SessionDeleted))
+                {
+                    problem = "No open lobby has this code.\nCheck every letter, or ask for a new code.";
+                }
+                catch (Exception e)
+                {
+                    Debug.LogWarning($"The lobby failed: {e.Message}");
+                    problem = "Could not connect. Check your internet and try again.";
+                }
+                if (this == null) return false;
+                await LeaveAsync();
+                if (this == null) return false;
+                if (wasThere || walkedOut) break;
+            }
+            Status = walkedOut ? string.Empty : problem;
+            busy = withFriends = false;
+            return false;
+        }
+
+        /// <summary>Back to the home page. Whoever waits in the lobby notices it by itself.</summary>
+        public async void LeaveLobby()
+        {
+            if (!withFriends) { if (!busy) Status = string.Empty; return; }
+            walkedOut = true;
+            await LeaveAsync();
+        }
+
+        sealed class OtherVersion : Exception { }
+
+        async Task<bool> EnterAsync(string code)
+        {
+            openedAt = 0f;
+            session = await MultiplayerService.Instance.JoinSessionByCodeAsync(code);
+            if (this == null || walkedOut) return false;
+            if (!session.Properties.TryGetValue("version", out SessionProperty version) || version.Value != OnlineVersion) throw new OtherVersion();
+            return await WaitForRefereeAsync(ReadyAfter);
+        }
+
         /// <summary>
         /// Stays with the player until the match starts. Two people who press Play at the same moment do not see each
         /// other's new room yet, so each opens one. While somebody waits alone, this keeps looking for the other room
@@ -111,10 +181,10 @@ namespace SnowRoyale
                     if (NetMatch.Current.Started) return true;
 
                     float now = Time.realtimeSinceStartup;
-                    if (NetMatch.Current.SecondsToStart > 0) counting = now;
+                    if (NetMatch.Current.SecondsToStart > 0 || NetMatch.Current.IsHeld) counting = now;
                     else if (now - counting > NoStart) { deadRooms.Add(session.Id); return false; }
 
-                    if (!IsAlone || now < lookAt) continue;
+                    if (withFriends || !IsAlone || now < lookAt) continue;
                     string better = await FindRoomAsync(session.Id);
                     lookAt = Time.realtimeSinceStartup + NextLook();
                     // Somebody may have come in while we were looking.
@@ -177,8 +247,8 @@ namespace SnowRoyale
 
         static List<FilterOption> SameVersion() => new() { new(FilterField.StringIndex1, OnlineVersion, FilterOperation.Equal) };
 
-        /// <param name="room">Where to go, or null to take any room or open a new one.</param>
-        async Task<bool> TryJoinAsync(string room = null)
+        /// <summary>Everything that has to be ready before we can go to any room.</summary>
+        static async Task PrepareAsync()
         {
             // After a restart the old connection object can clear this while the new one is already here.
             if (NetworkManager.Singleton == null) FindAnyObjectByType<NetworkManager>().SetSingleton();
@@ -187,9 +257,14 @@ namespace SnowRoyale
             NetworkManager.Singleton.GetComponent<UnityTransport>().UseWebSockets = true;
 #endif
 
-            if (UnityServices.State != ServicesInitializationState.Initialized) await UnityServices.InitializeAsync();
-            if (!AuthenticationService.Instance.IsSignedIn) await AuthenticationService.Instance.SignInAnonymouslyAsync();
+            await Account.ReadyAsync();
+        }
 
+        /// <param name="room">Where to go, or null to take any room or open a new one.</param>
+        async Task<bool> TryJoinAsync(string room = null)
+        {
+            await PrepareAsync();
+            if (this == null) return false;
             if (room == null)
             {
                 Status = "Looking for players...";
@@ -215,6 +290,11 @@ namespace SnowRoyale
                 return true;
             }
 
+            return await OpenRoomAsync();
+        }
+
+        async Task<bool> OpenRoomAsync()
+        {
             // If the closest place does not work, the next try uses the usual one.
             bool closest = !closestFailed && ServerFinder.Best != null;
             string place = closest ? ServerFinder.Best : serverRegion;
@@ -223,6 +303,7 @@ namespace SnowRoyale
                 new SessionOptions
                 {
                     MaxPlayers = maxPlayers,
+                    IsPrivate = withFriends,
                     SessionProperties = new Dictionary<string, SessionProperty>
                     {
                         ["version"] = new(OnlineVersion, VisibilityPropertyOptions.Public, PropertyIndex.String1)
@@ -264,12 +345,13 @@ namespace SnowRoyale
             while (this != null && Time.realtimeSinceStartup < giveUp)
             {
                 NetworkManager net = NetworkManager.Singleton;
+                if (session == null) return false;
                 if (NetMatch.Current != null) return !NetMatch.Current.Started;
                 if (net != null && net.IsConnectedClient && net.LocalClient.IsSessionOwner && !refereeSpawned)
                 {
                     refereeSpawned = true;
                     NetMatch referee = Instantiate(matchPrefab);
-                    referee.Prepare(lobbySeconds);
+                    referee.Prepare(lobbySeconds, withFriends);
                     referee.NetworkObject.Spawn();
                 }
                 await Task.Yield();
@@ -281,7 +363,7 @@ namespace SnowRoyale
         {
             if ((busy && !gathering) || leaving || session == null) return;
             NetMatch referee = NetMatch.Current;
-            if (referee == null || referee.Started) Status = string.Empty;
+            if (referee == null || referee.Started || withFriends) Status = string.Empty;
             else
             {
                 int people = referee.PlayerCount;

@@ -12,8 +12,8 @@ GameObject:
   - component: {fileID: 5118078848471440565}
   - component: {fileID: 4639413420631389067}
   - component: {fileID: 1845830567892349869}
-  - component: {fileID: 3021083134772852585}
-  - component: {fileID: 1383186831745635120}
+  - component: {fileID: 3805953144357628843}
+  - component: {fileID: 6762282901166536116}
   m_Layer: 0
   m_Name: Crate2
   m_TagString: Untagged
@@ -112,9 +112,9 @@ BoxCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Size: {x: 1.5, y: 3, z: 1.5}
-  m_Center: {x: 0, y: 1.5, z: 0}
---- !u!114 &3021083134772852585
+  m_Size: {x: 1.5, y: 1.56, z: 1.5}
+  m_Center: {x: 0, y: 0.78, z: 0}
+--- !u!114 &3805953144357628843
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -130,7 +130,7 @@ MonoBehaviour:
   height: 1.59686
   bottomRadius: 1.0528281
   topRadius: 1.0528281
---- !u!114 &1383186831745635120
+--- !u!114 &6762282901166536116
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -142,22 +142,23 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e0654d64ae216cc498e957f69b11dc6c, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SnowRoyale.Breakable
-  health: 220
+  health: 110
+  tree: 0
   pieces:
   - {fileID: 4300000, guid: 1b352ef9579866945b9773115cd47649, type: 2}
-  - {fileID: -8458607922439804777, guid: 1b352ef9579866945b9773115cd47649, type: 2}
-  - {fileID: -3056108116156375992, guid: 1b352ef9579866945b9773115cd47649, type: 2}
-  - {fileID: 6364827866786682623, guid: 1b352ef9579866945b9773115cd47649, type: 2}
-  - {fileID: -4610133042958411897, guid: 1b352ef9579866945b9773115cd47649, type: 2}
-  - {fileID: 1307244528719018570, guid: 1b352ef9579866945b9773115cd47649, type: 2}
-  - {fileID: -6443568128235000259, guid: 1b352ef9579866945b9773115cd47649, type: 2}
-  - {fileID: 103727646326649548, guid: 1b352ef9579866945b9773115cd47649, type: 2}
-  - {fileID: 3522198849490608606, guid: 1b352ef9579866945b9773115cd47649, type: 2}
-  - {fileID: -2146147983792415387, guid: 1b352ef9579866945b9773115cd47649, type: 2}
-  - {fileID: 1557798249385076893, guid: 1b352ef9579866945b9773115cd47649, type: 2}
-  - {fileID: 9054066442404831714, guid: 1b352ef9579866945b9773115cd47649, type: 2}
-  - {fileID: -2476666097083497323, guid: 1b352ef9579866945b9773115cd47649, type: 2}
-  - {fileID: 2065841273924877095, guid: 1b352ef9579866945b9773115cd47649, type: 2}
+  - {fileID: 2220450860623670792, guid: 1b352ef9579866945b9773115cd47649, type: 2}
+  - {fileID: -6488408196120799954, guid: 1b352ef9579866945b9773115cd47649, type: 2}
+  - {fileID: 879221495328389652, guid: 1b352ef9579866945b9773115cd47649, type: 2}
+  - {fileID: -3912623206956444977, guid: 1b352ef9579866945b9773115cd47649, type: 2}
+  - {fileID: -7436397372931975871, guid: 1b352ef9579866945b9773115cd47649, type: 2}
+  - {fileID: -8377520614856374979, guid: 1b352ef9579866945b9773115cd47649, type: 2}
+  - {fileID: -6011254723017697916, guid: 1b352ef9579866945b9773115cd47649, type: 2}
+  - {fileID: 472582468592267095, guid: 1b352ef9579866945b9773115cd47649, type: 2}
+  - {fileID: -3927831030186397321, guid: 1b352ef9579866945b9773115cd47649, type: 2}
+  - {fileID: -2640443686745592073, guid: 1b352ef9579866945b9773115cd47649, type: 2}
+  - {fileID: -5239951869000885555, guid: 1b352ef9579866945b9773115cd47649, type: 2}
+  - {fileID: 5067947484585853997, guid: 1b352ef9579866945b9773115cd47649, type: 2}
+  - {fileID: -3951303739470736044, guid: 1b352ef9579866945b9773115cd47649, type: 2}
   spots:
   - {x: 0.26271415, y: 1.0437405, z: -0.03082708}
   - {x: -0.17201583, y: 0.5471061, z: 0.13971667}

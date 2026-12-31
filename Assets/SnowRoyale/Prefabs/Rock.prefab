@@ -127,7 +127,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c68c3cc043ea9b24d92d834373970946, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SnowRoyale.Cover
-  ghost: {fileID: 2100000, guid: 44fb3afdf54b9a449bbda6947d9fbf25, type: 2}
+  ghost: {fileID: 2100000, guid: 932c842b83df4a44fbcdde1509698335, type: 2}
   height: 1.5004975
   bottomRadius: 1.2684811
   topRadius: 0.9924582

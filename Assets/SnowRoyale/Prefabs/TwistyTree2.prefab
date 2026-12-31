@@ -13,7 +13,8 @@ GameObject:
   - component: {fileID: 8296214267407364605}
   - component: {fileID: 6191523425659278417}
   - component: {fileID: 556378644819900030}
-  - component: {fileID: 8610471622926025297}
+  - component: {fileID: 8029104625509121311}
+  - component: {fileID: 4806302088457972790}
   m_Layer: 0
   m_Name: TwistyTree2
   m_TagString: Untagged
@@ -137,7 +138,7 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 1.9, y: 1.4, z: 1.9}
   m_Center: {x: 0, y: 0.25, z: 0}
---- !u!114 &8610471622926025297
+--- !u!114 &8029104625509121311
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -153,3 +154,52 @@ MonoBehaviour:
   height: 4.1169
   bottomRadius: 1
   topRadius: 2
+  balls:
+  - {x: 1.2929783, y: 2.4410267, z: 2.0576856, w: 0.56838214}
+  - {x: -0.8344619, y: 2.196189, z: -0.77859145, w: 0.49072853}
+  - {x: 1.412606, y: 1.7181087, z: -0.22824632, w: 0.516555}
+  - {x: 0.25838897, y: 3.464703, z: 0.05296382, w: 0.47598606}
+  - {x: -0.34271547, y: 1.3578143, z: -0.3008419, w: 0.8089215}
+  - {x: -0.066119716, y: 2.7610178, z: 1.5714031, w: 0.5755814}
+  - {x: 0.2968976, y: 2.0996716, z: 0.39522165, w: 0.71587205}
+  - {x: 1.0170153, y: 3.333828, z: -0.27292806, w: 0.6789689}
+  - {x: 0.7053108, y: 3.7875886, z: 0.46944168, w: 0.47134873}
+  - {x: -0.3531978, y: 3.3539891, z: -0.33490887, w: 0.5516858}
+  - {x: 1.2841606, y: 2.2458677, z: -0.44321325, w: 0.45261234}
+  - {x: 1.3940591, y: 2.5482795, z: 1.0892161, w: 0.4914524}
+  - {x: -0.37802628, y: 2.3734286, z: -0.54221076, w: 0.53585833}
+  - {x: 0.6928673, y: 2.4472985, z: 1.7900299, w: 0.5956243}
+--- !u!114 &4806302088457972790
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5885008626867025966}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e0654d64ae216cc498e957f69b11dc6c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SnowRoyale.Breakable
+  health: 220
+  tree: 1
+  pieces:
+  - {fileID: 4300000, guid: f4291d95c5331f04ab1ebd2e34848984, type: 2}
+  - {fileID: -4139421946831469181, guid: f4291d95c5331f04ab1ebd2e34848984, type: 2}
+  - {fileID: 2339006222998050205, guid: f4291d95c5331f04ab1ebd2e34848984, type: 2}
+  - {fileID: -5638802376809375371, guid: f4291d95c5331f04ab1ebd2e34848984, type: 2}
+  - {fileID: 6869651274610590227, guid: f4291d95c5331f04ab1ebd2e34848984, type: 2}
+  - {fileID: 2831283671433495268, guid: f4291d95c5331f04ab1ebd2e34848984, type: 2}
+  - {fileID: 6876357599188320044, guid: f4291d95c5331f04ab1ebd2e34848984, type: 2}
+  - {fileID: -8218636590162265244, guid: f4291d95c5331f04ab1ebd2e34848984, type: 2}
+  - {fileID: 2089384499796549875, guid: f4291d95c5331f04ab1ebd2e34848984, type: 2}
+  spots:
+  - {x: -0.4499061, y: 1.1760898, z: -0.41225228}
+  - {x: 1.2228991, y: 2.423306, z: 1.8592024}
+  - {x: -0.41384363, y: 2.6876464, z: -0.5267496}
+  - {x: 1.116095, y: 0.26767895, z: 1.100179}
+  - {x: 1.3258287, y: 2.0273407, z: -0.32021064}
+  - {x: -0.39117375, y: 0.20107369, z: 0.97023696}
+  - {x: 0.06353333, y: 2.61573, z: 1.5802112}
+  - {x: 0.79471594, y: 3.5944285, z: 0.22368993}
+  - {x: 1.06446, y: 0.23464401, z: -0.39052394}

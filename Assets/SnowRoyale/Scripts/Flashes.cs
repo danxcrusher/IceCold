@@ -12,7 +12,8 @@ namespace SnowRoyale
     {
         const int Most = 48, Lights = 4;
         static readonly int LightsId = Shader.PropertyToID("_FlashLights");
-        static readonly Color Hot = new Color(1f, 0.48f, 0.12f);
+        /// <summary>The guns shoot ice, so their light is cold.</summary>
+        static readonly Color Cold = new Color(0.16f, 0.6f, 1f);
 
         [SerializeField] Material glow;
 
@@ -47,7 +48,7 @@ namespace SnowRoyale
             ParticleSystem.ColorOverLifetimeModule fade = system.colorOverLifetime;
             fade.enabled = true;
             var out1 = new Gradient();
-            out1.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(new Color(1f, 0.6f, 0.4f), 1f) },
+            out1.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(new Color(0.6f, 0.8f, 1f), 1f) },
                 new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0.6f, 0.4f), new GradientAlphaKey(0f, 1f) });
             fade.color = out1;
             var look = holder.GetComponent<ParticleSystemRenderer>();
@@ -88,7 +89,7 @@ namespace SnowRoyale
             flames.Emit(new ParticleSystem.EmitParams
             {
                 position = at, velocity = speed, startSize = size * Random.Range(0.85f, 1.15f), startLifetime = seconds,
-                rotation = Random.Range(0f, 360f), startColor = Hot * new Color(bright, bright, bright, 1f)
+                rotation = Random.Range(0f, 360f), startColor = Cold * new Color(bright, bright, bright, 1f)
             }, 1);
 
         void Shine(Vector3 at, float wide, float seconds, float strength)
@@ -96,7 +97,7 @@ namespace SnowRoyale
             ground.Emit(new ParticleSystem.EmitParams
             {
                 position = GroundMap.OnGround(at, 0.35f), velocity = Vector3.zero, startSize = wide, startLifetime = seconds,
-                startColor = new Color(Hot.r, Hot.g, Hot.b, 1f) * new Color(0.3f, 0.3f, 0.3f, 1f)
+                startColor = new Color(Cold.r, Cold.g, Cold.b, 1f) * new Color(0.3f, 0.3f, 0.3f, 1f)
             }, 1);
             lights[next] = new Vector4(at.x, at.y, at.z, Mathf.Max(lights[next].w * 0.5f, strength));
             next = (next + 1) % Lights;

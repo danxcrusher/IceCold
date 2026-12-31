@@ -79,11 +79,12 @@ namespace SnowRoyale
         /// <summary>Leaves one print, if there is snow here to step in.</summary>
         /// <param name="at">The middle of the foot.</param>
         /// <param name="toes">Which way the foot points.</param>
-        public static void Press(Vector3 at, Vector3 toes, bool left)
+        /// <param name="who">Where the fighter stands.</param>
+        public static void Press(Vector3 at, Vector3 toes, bool left, Vector3 who)
         {
             if (current == null) return;
             float snow = GroundMap.Snow(at);
-            Sounds.Step(at, snow);
+            Sounds.Step(who, snow);
             toes.y = 0f;
             if (snow > 0.05f && toes.sqrMagnitude > 0.0001f) { current.Add(at, toes.normalized, left, snow); SnowSpray.Kick(GroundMap.OnGround(at, 0.05f), toes.normalized, GroundMap.Deep(at)); }
         }

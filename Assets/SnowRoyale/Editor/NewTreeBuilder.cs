@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -121,6 +123,7 @@ namespace SnowRoyale.EditorTools
             PrefabUtility.SaveAsPrefabAsset(go, path);
             UnityEngine.Object.DestroyImmediate(go);
             MapScenery.MakeCover(path, Folder.TrimEnd('/'));
+            ShardBuilder.Tree(path);
             if (!rocks) return;
             // Only the crown can hide a fighter. The flat snow around the rocks cannot.
             GameObject root = PrefabUtility.LoadPrefabContents(path);
@@ -130,6 +133,63 @@ namespace SnowRoyale.EditorTools
             cover.ApplyModifiedPropertiesWithoutUndo();
             PrefabUtility.SaveAsPrefabAsset(root, path);
             PrefabUtility.UnloadPrefabContents(root);
+            Crown(path);
+        }
+
+        /// <summary>Works out again which shape the curved trees hide things with.</summary>
+        public static void Crowns()
+        {
+            foreach (string name in Names)
+                if (name.StartsWith("Twisty")) Crown($"{Prefabs}{name}.prefab");
+        }
+
+        static void Crown(string path)
+        {
+            GameObject root = PrefabUtility.LoadPrefabContents(path);
+            var cover = new SerializedObject(root.GetComponent<Cover>());
+            Vector4[] balls = Balls(root.GetComponent<MeshFilter>().sharedMesh);
+            SerializedProperty list = cover.FindProperty("balls");
+            list.arraySize = balls.Length;
+            for (int i = 0; i < balls.Length; i++) list.GetArrayElementAtIndex(i).vector4Value = balls[i];
+            cover.ApplyModifiedPropertiesWithoutUndo();
+            PrefabUtility.SaveAsPrefabAsset(root, path);
+            PrefabUtility.UnloadPrefabContents(root);
+        }
+
+        /// <summary>Fills a crooked tree with a few balls, so the game knows what its branches hide.</summary>
+        static Vector4[] Balls(Mesh mesh)
+        {
+            const int count = 14, rounds = 12;
+            Vector3[] corners = mesh.vertices;
+            int[] faces = mesh.triangles;
+            var points = new List<Vector3>();
+            for (int i = 0; i < faces.Length; i += 3)
+            {
+                Vector3 a = corners[faces[i]], b = corners[faces[i + 1]], c = corners[faces[i + 2]];
+                // Big faces get more points. The flat snow and the rocks on the ground hide nobody.
+                int side = Mathf.Clamp(Mathf.CeilToInt(Mathf.Sqrt(Vector3.Cross(b - a, c - a).magnitude) / 0.12f), 1, 12);
+                for (int u = 0; u <= side; u++)
+                    for (int v = 0; v <= side - u; v++)
+                    {
+                        Vector3 p = a + (b - a) * u / side + (c - a) * v / side;
+                        if (p.y > 0.7f) points.Add(p);
+                    }
+            }
+            // Start with points far apart, then move every ball to the middle of the points that are closest to it.
+            var middles = new List<Vector3> { points[0] };
+            while (middles.Count < count) middles.Add(points.OrderByDescending(p => middles.Min(m => (m - p).sqrMagnitude)).First());
+            ILookup<int, Vector3> groups = null;
+            for (int round = 0; round < rounds; round++)
+            {
+                groups = points.ToLookup(p => Enumerable.Range(0, count).OrderBy(i => (middles[i] - p).sqrMagnitude).First());
+                if (round == rounds - 1) break;
+                for (int i = 0; i < count; i++) if (groups[i].Any()) middles[i] = groups[i].Aggregate(Vector3.zero, (sum, p) => sum + p) / groups[i].Count();
+            }
+            return Enumerable.Range(0, count).Where(i => groups[i].Any()).Select(i =>
+            {
+                float[] far = groups[i].Select(p => (p - middles[i]).magnitude).OrderBy(d => d).ToArray();
+                return new Vector4(middles[i].x, middles[i].y, middles[i].z, far[(int)((far.Length - 1) * 0.93f)]);
+            }).ToArray();
         }
     }
 }

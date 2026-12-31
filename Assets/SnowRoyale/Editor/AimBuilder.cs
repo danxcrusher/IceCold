@@ -10,7 +10,7 @@ using Object = UnityEngine.Object;
 namespace SnowRoyale.EditorTools
 {
     /// <summary>
-    /// Puts the aim help into the scene: the lock, shoot and roll buttons for phones, the mark round enemies,
+    /// Puts the aim help into the scene: the shoot and roll buttons for phones, the mark round enemies,
     /// and the dodge roll on the fighters.
     /// Safe to run again. It keeps numbers you changed on AimAssist and does not touch anything else.
     /// </summary>
@@ -23,7 +23,7 @@ namespace SnowRoyale.EditorTools
         public static void Build()
         {
             Directory.CreateDirectory(Folder);
-            Sprite corners = Draw("Corners", Corners), aim = Draw("LockIcon", Crosshair), bullet = Draw("ShootIcon", Bullet), tumble = Draw("RollIcon", RoundArrow);
+            Sprite corners = Draw("Corners", Corners), bullet = Draw("ShootIcon", Bullet), tumble = Draw("RollIcon", RoundArrow);
 
             var match = Object.FindAnyObjectByType<MatchManager>();
             var controls = Object.FindAnyObjectByType<PlayerControls>();
@@ -39,12 +39,15 @@ namespace SnowRoyale.EditorTools
             var touch = (RectTransform)hud.transform.Find("Safe Area/Touch Controls");
             // After the aim stick, so that these get the finger first.
             HoldButton shoot = RoundButton("Shoot", touch, bullet, new Vector2(-115f, 425f), 160f, new Color(1f, 0.54f, 0.19f, 0.75f));
-            HoldButton hold = RoundButton("Lock", touch, aim, new Vector2(-295f, 455f), 130f, new Color(0.1f, 0.2f, 0.35f, 0.4f));
             Set(controls, "shootButton", shoot);
-            Set(controls, "lockButton", hold);
             Set(controls, "rollButton", RoundButton("Roll", touch, tumble, new Vector2(-435f, 325f), 140f, new Color(0.16f, 0.5f, 0.85f, 0.7f)));
+            Set(controls, "reloadButton", ReloadButton(touch));
             foreach (string fighter in new[] { "Player", "Bot" }) AddRoll($"Assets/SnowRoyale/Prefabs/{fighter}.prefab");
 
+            // The lock works by itself now, so its button goes.
+            Transform button = touch.Find("Lock");
+            if (button != null) Object.DestroyImmediate(button.gameObject);
+            AssetDatabase.DeleteAsset($"{Folder}/LockIcon.png");
             Transform old = hud.transform.Find("Target Mark");
             if (old != null) Object.DestroyImmediate(old.gameObject);
             RectTransform mark = Rect("Target Mark", hud.transform, new Vector2(0.5f, 0.5f), Vector2.zero, 128f);
@@ -59,7 +62,6 @@ namespace SnowRoyale.EditorTools
             Set(logic, "assist", assist);
             Set(logic, "mark", mark);
             Set(logic, "corners", look);
-            Set(logic, "button", hold.GetComponent<Image>());
 
             EditorSceneManager.MarkSceneDirty(match.gameObject.scene);
             EditorSceneManager.SaveScene(match.gameObject.scene);
@@ -108,6 +110,9 @@ namespace SnowRoyale.EditorTools
             PrefabUtility.UnloadPrefabContents(fighter);
         }
 
+        internal static HoldButton ReloadButton(RectTransform touch) =>
+            RoundButton("Reload", touch, Draw("ReloadIcon", Magazine), new Vector2(-285f, 455f), 120f, new Color(0.2f, 0.62f, 0.42f, 0.75f));
+
         static HoldButton RoundButton(string name, RectTransform parent, Sprite icon, Vector2 at, float size, Color colour)
         {
             Transform old = parent.Find(name);
@@ -150,12 +155,24 @@ namespace SnowRoyale.EditorTools
             return Mathf.Max(frame, 0.52f - Mathf.Min(p.x, p.y));
         }
 
-        static float Crosshair(Vector2 p)
+        /// <summary>A magazine with bullets on top, and an arrow that says it goes in.</summary>
+        static float Magazine(Vector2 p)
         {
-            float ring = Mathf.Abs(p.magnitude - 0.6f) - 0.08f;
-            float along = Mathf.Max(Mathf.Abs(p.x), Mathf.Abs(p.y)), across = Mathf.Min(Mathf.Abs(p.x), Mathf.Abs(p.y));
-            float ticks = Mathf.Max(across - 0.08f, Mathf.Abs(along - 0.7f) - 0.24f);
-            return Mathf.Min(ring, ticks, p.magnitude - 0.13f);
+            // It bends a little to the front.
+            Vector2 q = p - new Vector2(-0.28f + 0.12f * p.y * p.y, -0.15f);
+            float box = Round(q, new Vector2(0.3f, 0.6f), 0.08f);
+            float bullet = Mathf.Max(new Vector2(q.x / 0.22f, (q.y - 0.66f) / 0.3f).magnitude - 1f, 0f) * 0.22f - 0.001f;
+            Vector2 r = p - new Vector2(0.55f, 0f);
+            float shaft = Mathf.Max(Mathf.Abs(r.x) - 0.09f, Mathf.Max(-r.y - 0.55f, r.y - 0.1f));
+            float tip = Mathf.Max(-r.y, (Mathf.Abs(r.x) * 1.3f + r.y - 0.5f) * 0.61f);
+            return Mathf.Min(Mathf.Min(box, bullet), Mathf.Min(shaft, tip));
+        }
+
+        /// <summary>A box with round corners.</summary>
+        static float Round(Vector2 p, Vector2 half, float corner)
+        {
+            Vector2 q = new Vector2(Mathf.Abs(p.x), Mathf.Abs(p.y)) - half + Vector2.one * corner;
+            return new Vector2(Mathf.Max(q.x, 0f), Mathf.Max(q.y, 0f)).magnitude + Mathf.Min(Mathf.Max(q.x, q.y), 0f) - corner;
         }
 
         /// <summary>Three quarters of a ring that ends in an arrow.</summary>
@@ -184,7 +201,7 @@ namespace SnowRoyale.EditorTools
             return Vector2.Max(q, Vector2.zero).magnitude + Mathf.Min(0f, Mathf.Max(q.x, q.y)) - corner;
         }
 
-        static Sprite Draw(string name, Func<Vector2, float> shape)
+        internal static Sprite Draw(string name, Func<Vector2, float> shape)
         {
             var picture = new Texture2D(Side, Side, TextureFormat.RGBA32, false);
             picture.SetPixels32(Enumerable.Range(0, Side * Side).Select(i =>

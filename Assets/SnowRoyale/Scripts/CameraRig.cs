@@ -9,8 +9,12 @@ namespace SnowRoyale
     [RequireComponent(typeof(Camera))]
     public sealed class CameraRig : MonoBehaviour
     {
-        [Tooltip("How much the camera looks down. 90 is straight down, smaller is flatter.")]
-        [SerializeField, Range(40f, 85f)] float tilt = 52f;
+        [Tooltip("How much the camera looks down on a normal wide screen. 90 is straight down. At 40 you see about as far up and down as left and right.")]
+        [SerializeField, Range(30f, 85f)] float lookDown = 40f;
+        [Tooltip("The same on a very wide phone screen. It sees more at the sides, so it needs to see further up too.")]
+        [SerializeField, Range(30f, 85f)] float lookDownWide = 36f;
+        [Tooltip("How far the player stands above the middle of the screen, as a part of the view size. The camera sees further at the top than at the bottom, and this evens it out.")]
+        [SerializeField, Range(0f, 0.4f)] float shift = 0.18f;
         [Tooltip("How softly the view zooms when you pick up a gun that sees further or less far. Bigger is slower.")]
         [SerializeField, Range(0f, 2f)] float zoomSmoothTime = 0.45f;
         [Tooltip("A small lens angle gives the flat, map-like look.")]
@@ -19,6 +23,9 @@ namespace SnowRoyale
         [SerializeField, Range(0f, 0.6f)] float smoothTime = 0.15f;
         [Tooltip("How softly the view slides toward where you aim. Bigger is slower and softer.")]
         [SerializeField, Range(0f, 1f)] float aimSmoothTime = 0.4f;
+
+        /// <summary>Width divided by height of a normal wide screen, and of a very wide phone.</summary>
+        const float NormalScreen = 16f / 9f, WideScreen = 2.2f;
 
         Vector3 focus;
         Vector3 focusVelocity;
@@ -55,10 +62,10 @@ namespace SnowRoyale
             transform.position = focus + offset;
         }
 
-        public void Shake(float amount) => trauma = Mathf.Min(1f, trauma + amount);
+        public void Shake(float amount) => trauma = Mathf.Min(1f, trauma + amount * GameSettings.Get(Setting.Shake));
 
         /// <summary>Keeps trembling for as long as it is called.</summary>
-        public void Rumble(float level) => trauma = Mathf.Max(trauma, level);
+        public void Rumble(float level) => trauma = Mathf.Max(trauma, level * GameSettings.Get(Setting.Shake));
 
         public void Follow(Combatant target, float dt)
         {
@@ -76,17 +83,18 @@ namespace SnowRoyale
         /// </summary>
         public float EdgeDistance(WeaponData weapon, Vector3 direction)
         {
-            const float screenShape = 16f / 9f;
-            float lens = lensAngle * 0.5f * Mathf.Deg2Rad, down = tilt * Mathf.Deg2Rad;
+            float lens = lensAngle * 0.5f * Mathf.Deg2Rad, down = lookDown * Mathf.Deg2Rad;
             float away = weapon.viewSize * 0.5f / Mathf.Tan(lens);
             float high = away * Mathf.Sin(down), back = away * Mathf.Cos(down);
+            // The fighter stands this far above the middle of the screen.
+            float above = weapon.viewSize * shift;
             float edge = float.MaxValue;
-            if (direction.z > 0.001f) edge = (high / Mathf.Tan(down - lens) - back) / direction.z;
-            else if (direction.z < -0.001f) edge = (back - high / Mathf.Tan(down + lens)) / -direction.z;
+            if (direction.z > 0.001f) edge = (high / Mathf.Tan(down - lens) - back - above) / direction.z;
+            else if (direction.z < -0.001f) edge = (back - high / Mathf.Tan(down + lens) + above) / -direction.z;
             // The sides of the screen spread out with distance, like everything the camera sees.
-            float spread = Mathf.Tan(lens) * screenShape;
+            float spread = Mathf.Tan(lens) * NormalScreen;
             float closing = Mathf.Abs(direction.x) - direction.z * Mathf.Cos(down) * spread;
-            if (closing > 0.001f) edge = Mathf.Min(edge, away * spread / closing);
+            if (closing > 0.001f) edge = Mathf.Min(edge, (away + above * Mathf.Cos(down)) * spread / closing);
             return edge + weapon.cameraLead;
         }
 
@@ -109,11 +117,11 @@ namespace SnowRoyale
             // On a tall screen the width is the short side, so back away until the width fits.
             float shortSide = Mathf.Min(1f, View.aspect);
             float ease = Mathf.SmoothStep(0f, 1f, drama);
-            float down = Mathf.Lerp(tilt, dramaTilt, ease);
+            float down = Mathf.Lerp(Mathf.Lerp(lookDown, lookDownWide, Mathf.InverseLerp(NormalScreen, WideScreen, View.aspect)), dramaTilt, ease);
             float distance = Mathf.Lerp(viewSize, dramaView, ease) * 0.5f / (Mathf.Tan(halfLens) * shortSide);
 
             Quaternion look = Quaternion.Euler(down, (10f * dramaTime - 12f) * ease, 0f);
-            offset = look * Vector3.back * distance;
+            offset = look * Vector3.back * distance + Vector3.back * (viewSize * shift * (1f - ease));
             transform.rotation = look;
             View.fieldOfView = lensAngle;
 

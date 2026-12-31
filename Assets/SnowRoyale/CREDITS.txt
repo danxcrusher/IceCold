@@ -20,3 +20,7 @@ TO CHECK WITH A GROWN-UP BEFORE PUBLISHING
 - Ice crates (Assets/SnowRoyale/Props/Crate): the model and the four pictures were given by the team. Write down where they came from.
   They show Lofi the Yeti and friends, and the water drop of Sui. Ask if using both in the game is all right.
 - Tall pine and three twisty trees (Assets/SnowRoyale/Props/Trees): the models were given by the team. Write down where they came from.
+- Night cabin on the home page (Assets/SnowRoyale/Home/Porch.png): made for this game with the ElevenLabs image tool. The plan may have limits on use.
+- All sounds and the battle music (Assets/SnowRoyale/Sounds): made for this game with the ElevenLabs sound and music tools. Same check of the plan.
+- Yeti in the chair on the home page (Assets/SnowRoyale/Home/Yeti.png): the picture was given by the team; its gun was changed with the ElevenLabs image tool.
+  Write down where it came from. It shows Lofi the Yeti and the drop and name of Sui, so ask if using them is all right.

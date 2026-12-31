@@ -1,20 +1,23 @@
 # Text for the form
 
-**Project title:** SnowRoyale
+**Project title:** Ice Cold
 
 **Short description:**
-SnowRoyale is a snowy battle royale seen from above. 30 yetis land on a frozen map, grab guns out of the snow and
+Ice Cold is a snowy battle royale seen from above. 30 yetis land on a frozen map, break boxes for guns and power-ups and
 fight until only one is left, while an avalanche closes in from all sides. Play online with friends or alone with bots,
 in the web browser or on Android.
 
 **Long description:**
-SnowRoyale is an online battle royale for up to 30 fighters, made for Lofi fans. Real players join first and bots fill
+Ice Cold is an online battle royale for up to 30 fighters, made for Lofi fans. Real players join first and bots fill
 the empty places, so a match starts after about 10 seconds.
 
 - 11 guns, each with its own push, view distance and way to be held
+- Boxes with armor, a speed boost, or a UAV that shows everybody on your map
+- Private lobbies with a code for friends, and voice chat that only reaches friends who are near
+- Sound from all around, and marks that point at steps and fights nearby
 - An avalanche that closes the safe circle and shakes the screen
 - Dodge rolls in every direction that make bullets miss for a short moment
-- Aim help and a lock button that make it playable with two thumbs
+- Aim help that locks on by itself, which makes it playable with two thumbs
 - Snow you can feel: deep snow slows you down, ice is slippery, and footprints give you away
 - Made for cheap phones: the game lowers its own effects when a phone is slow
 

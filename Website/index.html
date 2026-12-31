@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ice Cold</title>
+<meta name="claude:search" content="Landing page for Ice Cold, a free snowy battle royale game with yetis, seen from above. Watch clips of the game, look at the guns, see the ways to play, and open the game in the browser. Dark blue winter night with a cabin, a full moon and falling snow.">
+<meta name="description" content="Ice Cold is a free snowy battle royale seen from above. 30 yetis, one avalanche, last one standing.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="img/logo.webp">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@500;700&family=Unbounded:wght@900&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header>
+  <button id="sound" type="button" aria-pressed="false"><i aria-hidden="true"><b></b><b></b><b></b><b></b></i><span>Music off</span></button>
+  <a class="logo" href="#top">Ice Cold</a>
+  <nav aria-label="Main">
+    <a class="pill dark wide" href="#guns">Guns</a>
+    <a class="pill light" data-play href="#play">Play free</a>
+  </nav>
+  <svg class="drip" aria-hidden="true"><defs><pattern id="ice" width="180" height="34" patternUnits="userSpaceOnUse"><path fill="#eef6ff" d="M0 0h180v9c-6 0-7 9-11 9s-4-8-11-8-7 19-11 19-4-17-12-17-8 7-12 7-5-9-13-9-7 23-12 23-4-22-12-22-8 9-12 9-5-10-13-10-7 16-11 16-5-15-12-15-7 6-11 6-5-8-16-8z"/></pattern></defs><rect width="100%" height="34" fill="url(#ice)"/></svg>
+</header>
+
+<main id="top">
+
+<section class="hero">
+  <img class="scene" src="img/porch.webp" alt="" fetchpriority="high">
+  <canvas id="snow" aria-hidden="true"></canvas>
+  <img class="yeti" src="img/yeti.webp" alt="A yeti relaxes in a wooden chair with a blue sniper rifle and a hot drink">
+  <div class="words">
+    <h1>Last yeti standing</h1>
+    <p>A free snowy battle royale, seen from above. 30 yetis drop in, an avalanche closes around them, and one walks out.</p>
+    <div class="row">
+      <a class="pill light big" data-play href="#play">Play in your browser</a>
+      <a class="pill dark big" data-android>Get it for Android</a>
+    </div>
+    <button class="watch" id="watch" type="button"><span aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M8 5.2c0-1 1-1.5 1.8-1l10 6c.8.5.8 1.600 0 2.100l-10 6c-.8.5-1.800 0-1.800-1z" transform="translate(-1 .8)"/></svg></span>Watch a real fight</button>
+  </div>
+</section>
+
+<section class="about" aria-label="What is Ice Cold">
+  <button class="arrow" id="back" type="button" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <div class="slides" id="slides" aria-live="polite">
+    <article class="on">
+      <div class="frame"><img class="glow" src="img/fight.webp" alt=""><video src="media/fight.mp4" poster="img/fight.webp" muted loop playsinline preload="metadata" aria-label="Game film: a box breaks into ice while yetis fight around it"></video></div>
+      <div><h2>What is Ice Cold?</h2><p>You land with a revolver and nothing else. Break the ice boxes to find better guns, a vest, a speed boost or a UAV that shows everybody on your map. Half the boxes are empty, so keep moving.</p></div>
+    </article>
+    <article>
+      <div class="frame"><img class="glow" src="img/avalanche.webp" alt="" loading="lazy"><video src="media/avalanche.mp4" poster="img/avalanche.webp" muted loop playsinline preload="none" aria-label="Game film: the avalanche rolls over the snow behind a yeti"></video></div>
+      <div><h2>Outrun the avalanche</h2><p>The safe circle keeps shrinking, and a wall of snow rolls in behind it. Get caught and you can hardly see, while your health runs out. The screen shakes when it is close.</p></div>
+    </article>
+    <article>
+      <div class="frame"><img class="glow" src="img/menu.webp" alt="" loading="lazy"><img src="img/menu.webp" alt="The game's home page with the four ways to play" loading="lazy"></div>
+      <div><h2>Bring your friends</h2><p>Host a private lobby and send the short code. You choose when it starts and if bots join. Switch on your microphone, and only friends who are near you in the snow can hear you.</p></div>
+    </article>
+  </div>
+  <button class="arrow" id="next" type="button" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+</section>
+
+<section class="land" id="snowland">
+  <h2>The snow picks sides</h2>
+  <p class="lead">Use the land well and it fights for you. Forget about it and it fights for them.</p>
+  <div class="shards">
+    <figure class="a"><img src="img/s_box.webp" alt="An ice box breaks into pieces between two yetis" loading="lazy"><figcaption><b>Boxes break</b>Shoot one open and see what drops.</figcaption></figure>
+    <figure class="b"><img src="img/s_lake.webp" alt="A yeti on the frozen lake" loading="lazy"><figcaption><b>The lake is slippery</b>You slide, but you leave no footprints.</figcaption></figure>
+    <figure class="c"><img src="img/s_tree.webp" alt="A big snowy tree next to two fighting yetis" loading="lazy"><figcaption><b>Trees hide you</b>Until somebody shoots them down.</figcaption></figure>
+    <figure class="d"><img src="img/s_storm.webp" alt="Snow clouds roll towards a yeti" loading="lazy"><figcaption><b>The storm hurts</b>Stay in the circle.</figcaption></figure>
+    <div class="medal" aria-hidden="true"><img src="img/badge.webp" alt="" loading="lazy"></div>
+  </div>
+</section>
+
+<section class="guns" id="guns">
+  <h2>Eleven guns, one winner</h2>
+  <p class="lead">Every hit pushes. The biggest guns throw a yeti three metres back.</p>
+  <div class="window"><div class="reel" id="reel" tabindex="0" aria-label="The guns, scroll sideways"></div></div>
+  <div class="row mid">
+    <button class="arrow" id="gunback" type="button" aria-label="Previous gun"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <button class="arrow" id="gunnext" type="button" aria-label="Next gun"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+  </div>
+</section>
+
+<section class="ways">
+  <div>
+    <h2>Pick your fight</h2>
+    <dl>
+      <dt>Online battle</dt><dd>Up to 30 fighters. Real players join first and bots fill the empty places.</dd>
+      <dt>Solo battle</dt><dd>You against 29 bots. No internet needed once the game is loaded.</dd>
+      <dt>Quick fight</dt><dd>12 fighters in a small circle. Over in about 2 minutes.</dd>
+      <dt>Practice</dt><dd>No storm, and the bots do not shoot back.</dd>
+    </dl>
+  </div>
+  <div class="keys">
+    <h3>On a computer</h3>
+    <ul><li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>Move</span></li><li><kbd>Mouse</kbd><span>Aim and shoot</span></li><li><kbd>Space</kbd><span>Dodge roll</span></li><li><kbd>E</kbd><span>Take a gun</span></li><li><kbd>R</kbd><span>Reload</span></li><li><kbd>M</kbd><span>Big map</span></li></ul>
+    <h3>On a phone</h3>
+    <p>Left thumb moves. Right thumb aims and shoots. Your aim follows enemies by itself, but you still pull the trigger.</p>
+  </div>
+</section>
+
+<section class="end" id="play">
+  <div class="rings" aria-hidden="true"><i></i><i></i><i></i></div>
+  <h2>Step into the cold</h2>
+  <div class="row mid">
+    <a class="pill light big" data-play href="#play">Play in your browser</a>
+    <a class="pill dark big" data-android>Get it for Android</a>
+    <a class="pill bare big" href="https://github.com/danxcrusher/IceCold">See how it is made</a>
+  </div>
+  <div class="moon" aria-hidden="true"></div>
+  <svg class="pines" viewBox="0 0 1440 170" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><path id="pines" fill="#060d1f"/></svg>
+</section>
+</main>
+
+<footer>
+  <div class="mark" aria-hidden="true">Ice Cold</div>
+  <div class="foot">
+    <p><b>Ice Cold</b> was made for the CLAY Hackathon by Lofi the Yeti, in Unity 6, by a beginner and an AI helper.</p>
+    <p>The map is based on Alpine 2 from <a href="https://torcs.sourceforge.net">TORCS</a>, © 2008 Danny Schellhammer and Andrew Sumner. It was changed and is shared under the <a href="https://artlibre.org/licence/lal/en/">Free Art License</a>. Sounds and music were made with ElevenLabs.</p>
+    <nav aria-label="More"><a href="#snowland">The snow</a><a href="#guns">The guns</a><a href="https://github.com/danxcrusher/IceCold">GitHub</a></nav>
+  </div>
+</footer>
+
+<dialog id="film" aria-label="Game film"><video id="filmvideo" playsinline muted controls></video><button class="arrow" id="shut" type="button" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></dialog>
+<audio id="music" src="media/music.mp3" loop preload="none"></audio>
+<script src="site.js"></script>
+</body>
+</html>

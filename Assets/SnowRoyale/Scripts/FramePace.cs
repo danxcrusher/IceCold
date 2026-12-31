@@ -30,6 +30,8 @@ namespace SnowRoyale
         float waitUntil, windowTime, before;
         int windowFrames, slowWindows;
         bool watching;
+        /// <summary>What the player chose in the settings stays, even on a slow phone.</summary>
+        bool chosenLook, chosenSpeed;
 
         /// <summary>Pictures a second we are aiming for.</summary>
         public int Target { get; private set; }
@@ -47,7 +49,27 @@ namespace SnowRoyale
             // Without a limit a computer draws as fast as it can, which only makes it hot and slow.
             else if (Application.isEditor) Application.targetFrameRate = Target = 60;
             else QualitySettings.vSyncCount = 1;
-            SnowLight.SetExtras(extras);
+            Choose();
+        }
+
+        /// <summary>Uses what the player chose in the settings. Call it again after a change.</summary>
+        public void Choose()
+        {
+            int look = (int)GameSettings.Get(Setting.Quality), speed = (int)GameSettings.Get(Setting.Speed);
+            chosenLook = look > 0;
+            bool hadSpeed = chosenSpeed;
+            chosenSpeed = speed > 0 && limit;
+            if (chosenLook)
+            {
+                extras = look - 1;
+                SnowLight.SetExtras(extras);
+                SetSharpness(look == 3 ? 0 : look == 2 ? 1 : 3);
+            }
+            else SnowLight.SetExtras(extras);
+            if (chosenSpeed) SetTarget(speed);
+            else if (hadSpeed) SetTarget(60);
+            before = 0f;
+            Restart(Settling);
         }
 
         /// <param name="setSpeed">False when something else decides the speed.</param>
@@ -117,22 +139,23 @@ namespace SnowRoyale
             // If fewer pixels made no difference last time, the phone's brain is the slow part and not its graphics.
             bool useless = before > 0f && average > before * 0.93f;
             // Beautiful light is the first thing to go. Smooth play matters more.
-            if (extras > 0)
+            if (chosenLook && (chosenSpeed || !limit || Target <= 30)) return;
+            if (extras > 0 && !chosenLook)
             {
                 extras--;
                 SnowLight.SetExtras(extras);
                 // Changing the light also changes how the picture is made, so the sharpness has to be set again.
                 SetSharpness(sharp);
             }
-            else if (CanDrawLess() && !useless)
+            else if (CanDrawLess() && !useless && !chosenLook)
             {
                 before = average;
                 do SetSharpness(sharp + 1); while (Scale >= 1f && CanDrawLess());
             }
-            else if (Target > 30 && limit)
+            else if (Target > 30 && limit && !chosenSpeed)
             {
                 // Give back the sharpness that did not help.
-                if (useless && sharp > 0) SetSharpness(sharp - 1);
+                if (useless && sharp > 0 && !chosenLook) SetSharpness(sharp - 1);
                 before = 0f;
                 SetTarget(Target > 60 ? 60 : 30);
             }

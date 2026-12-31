@@ -5,7 +5,8 @@ namespace SnowRoyale
     /// <summary>
     /// Helps the player aim, in two separate ways. It only ever turns the player's own aim: the gun, its bullets and
     /// its damage work exactly as without help, and it never shoots by itself.
-    /// Lock: after pressing the lock button, the aim follows one enemy until that enemy dies, hides or gets away.
+    /// Lock: as soon as an enemy is on the screen and in range of the gun, the aim follows that enemy until they die, hide
+    /// or get away. Aiming by hand decides who it is: point away to let go, or at somebody else to switch.
     /// Magnet: while the player aims by hand and follows an enemy, the last bit is smoothed. A still aim is never moved.
     /// How far and how strongly a gun helps is set on each gun, see WeaponData.
     /// </summary>
@@ -16,21 +17,24 @@ namespace SnowRoyale
         const float LongestLead = 5f;
 
         [Header("Finding enemies")]
-        [Tooltip("How wide the player can see enemies to lock, in degrees around where they look or aim.")]
-        [SerializeField, Range(20f, 360f)] float viewAngle = 130f;
+        [Tooltip("While aiming by hand, only enemies this many degrees from the aim are locked. Without aiming, anybody in view.")]
+        [SerializeField, Range(10f, 180f)] float handAngleLimit = 55f;
         [Tooltip("How much a close enemy is preferred over one near the aim. 1 looks only at distance.")]
         [SerializeField, Range(0f, 1f)] float preferClose = 0.65f;
-        [Tooltip("Another enemy must be this much better before the mark on the screen moves to it.")]
-        [SerializeField, Range(0f, 0.5f)] float stayBonus = 0.12f;
+        [Tooltip("The same while aiming by hand, when the hand should count for more.")]
+        [SerializeField, Range(0f, 1f)] float preferCloseByHand = 0.25f;
 
         [Header("Lock")]
         [Tooltip("A locked enemy may get this much further away than the range of the gun.")]
         [SerializeField, Range(1f, 1.5f)] float keepRange = 1.12f;
         [Tooltip("How long a locked enemy may be hidden, so running past a thin tree does not break the lock.")]
         [SerializeField, Range(0f, 1f)] float hiddenSeconds = 0.25f;
-        [Tooltip("Pushing the aim stick this many degrees away lets go of the enemy.")]
+        [Tooltip("Aiming this many degrees away lets go of the enemy.")]
         [SerializeField, Range(20f, 180f)] float breakAngle = 80f;
         [SerializeField, Range(0f, 1f)] float breakSeconds = 0.25f;
+        [Tooltip("Aiming closer than the first number to another enemy, and further than the second from the locked one, switches.")]
+        [SerializeField] Vector2 switchAngles = new Vector2(14f, 24f);
+        [SerializeField, Range(0f, 1f)] float switchSeconds = 0.12f;
         [Tooltip("How quickly the aim turns to the enemy, for a gun with lock strength 0 and with 1.")]
         [SerializeField] Vector2 turnSpeed = new Vector2(3f, 16f);
 
@@ -51,50 +55,48 @@ namespace SnowRoyale
         [SerializeField] bool drawZones;
 
         MatchManager match;
-        float nextLook, hiddenFor, awayFor, turnLeft;
+        float nextLook, hiddenFor, awayFor, otherFor, turnLeft;
         float handAngle, handSpeed, help;
         bool aimedBefore;
 
-        /// <summary>The enemy that pressing the button would lock, or null.</summary>
-        public Combatant Candidate { get; private set; }
         /// <summary>The locked enemy, or null.</summary>
         public Combatant Target { get; private set; }
         /// <summary>How many degrees the magnet turns the aim right now.</summary>
         public float MagnetHelp => help;
-        /// <summary>Counts up when the button was pressed but nobody could be locked.</summary>
-        public int Misses { get; private set; }
 
         public void Init(MatchManager owner) => match = owner;
 
         public void Release()
         {
-            if (Target != null) Sounds.Note(Sound.Unlock, 0.3f);
+            if (Target != null) Sounds.Note(Sound.Unlock, 0.15f);
             Target = null;
         }
 
         /// <summary>Forgets everything, for when the player is out or the match is over.</summary>
         public void Forget()
         {
-            Target = Candidate = null;
+            Target = null;
             help = 0f;
             aimedBefore = false;
         }
 
-        /// <param name="steering">The player is pushing the aim stick. A mouse always points somewhere, so it does not count.</param>
+        /// <param name="pointing">The player is aiming by hand right now. A mouse that lies still does not count.</param>
         /// <param name="aim">Where the player aims by hand, or zero. Comes back changed when there is help.</param>
         /// <param name="distance">How far away the aimed spot is. Only grenades care.</param>
-        public void Guide(Combatant player, bool lockPressed, bool steering, ref Vector3 aim, ref float distance, float dt)
+        public void Guide(Combatant player, bool pointing, ref Vector3 aim, ref float distance, float dt)
         {
-            bool byHand = aim.sqrMagnitude > 0.01f;
-            Vector3 looking = byHand ? aim.normalized : Quaternion.Euler(0f, player.Yaw, 0f) * Vector3.forward;
+            bool aims = aim.sqrMagnitude > 0.01f, byHand = pointing && aims;
+            Vector3 looking = aims ? aim.normalized : Quaternion.Euler(0f, player.Yaw, 0f) * Vector3.forward;
 
-            if (Target != null && !Holds(player, steering && byHand, looking, dt)) Release();
-            if (Target == null && (lockPressed || Time.time >= nextLook))
+            if (Target != null && !Holds(player, byHand, looking, dt)) Release();
+            bool wanted = GameSettings.IsOn(Setting.AutoLock);
+            if (Target != null && !wanted) Release();
+            if (wanted && Target == null && Time.time >= nextLook)
             {
                 nextLook = Time.time + 1f / LooksPerSecond;
-                Candidate = Best(player, looking);
+                Combatant spotted = Best(player, looking, byHand, byHand ? handAngleLimit : 180f);
+                if (spotted != null) Lock(player, spotted);
             }
-            if (lockPressed) Press(player);
 
             if (Target != null)
             {
@@ -102,7 +104,7 @@ namespace SnowRoyale
                 aimedBefore = false;
                 Follow(player, ref aim, ref distance, dt);
             }
-            else if (byHand) Smooth(player, ref aim, dt);
+            else if (aims) Smooth(player, ref aim, dt);
             else
             {
                 help = 0f;
@@ -110,15 +112,13 @@ namespace SnowRoyale
             }
         }
 
-        void Press(Combatant player)
+        void Lock(Combatant player, Combatant enemy)
         {
-            if (Target != null) { Release(); return; }
-            if (Candidate == null) { Misses++; return; }
-            Target = Candidate;
-            hiddenFor = awayFor = 0f;
+            Target = enemy;
+            hiddenFor = awayFor = otherFor = 0f;
             // Starts from where the yeti looks now and turns from there, instead of jumping.
             turnLeft = Mathf.DeltaAngle(Angle(Target.Position - player.Position), player.Yaw);
-            Sounds.Note(Sound.Lock, 0.35f);
+            Sounds.Note(Sound.Lock, 0.25f);
         }
 
         // ---------- Finding enemies ----------
@@ -127,7 +127,7 @@ namespace SnowRoyale
         float Range(Combatant player, Vector3 way) =>
             Mathf.Min(player.Weapon.lockRange, match.CameraRig.EdgeDistance(player.Weapon, way));
 
-        Combatant Best(Combatant player, Vector3 looking)
+        Combatant Best(Combatant player, Vector3 looking, bool byHand, float widest)
         {
             Combatant best = null;
             float bestScore = float.MaxValue;
@@ -141,9 +141,8 @@ namespace SnowRoyale
                 // The quick checks come first, because looking for walls is the slow one.
                 if (away > player.Weapon.lockRange || away < 0.1f || away > Range(player, to / away)) continue;
                 float turn = Vector3.Angle(looking, to);
-                if (turn > viewAngle * 0.5f || !OnScreen(enemy)) continue;
-                float score = Mathf.Lerp(turn / (viewAngle * 0.5f), away / player.Weapon.lockRange, preferClose);
-                if (enemy == Candidate) score -= stayBonus;
+                if (turn > widest || !OnScreen(enemy)) continue;
+                float score = Mathf.Lerp(turn / widest, away / player.Weapon.lockRange, byHand ? preferCloseByHand : preferClose);
                 if (score >= bestScore || !match.CanSee(player, enemy)) continue;
                 bestScore = score;
                 best = enemy;
@@ -159,7 +158,7 @@ namespace SnowRoyale
             return at.z > 0f && at.x > 0f && at.x < 1f && at.y > 0f && at.y < 1f;
         }
 
-        bool Holds(Combatant player, bool steering, Vector3 looking, float dt)
+        bool Holds(Combatant player, bool byHand, Vector3 looking, float dt)
         {
             if (!Target.IsAlive || Target.Health <= 0f) return false;
             Vector3 to = Flat(Target.Position - player.Position);
@@ -168,8 +167,15 @@ namespace SnowRoyale
 
             hiddenFor = OnScreen(Target) && match.CanSee(player, Target) ? 0f : hiddenFor + dt;
             if (hiddenFor > hiddenSeconds) return false;
-            awayFor = steering && Vector3.Angle(looking, to) > breakAngle ? awayFor + dt : 0f;
-            return awayFor <= breakSeconds;
+            float off = byHand ? Vector3.Angle(looking, to) : 0f;
+            awayFor = off > breakAngle ? awayFor + dt : 0f;
+            if (awayFor > breakSeconds) return false;
+
+            // Clearly pointing at somebody else for a moment moves the lock there.
+            Combatant other = off > switchAngles.y ? Best(player, looking, true, switchAngles.x) : null;
+            otherFor = other != null && other != Target ? otherFor + dt : 0f;
+            if (otherFor > switchSeconds) Lock(player, other);
+            return true;
         }
 
         // ---------- Aiming ----------
@@ -267,7 +273,7 @@ namespace SnowRoyale
             {
                 if (enemy == match.Player || !enemy.IsAlive) continue;
                 Vector3 spot = GroundMap.OnGround(match.Player.Position + Meet(match.Player, enemy, magnetLead), Combatant.MuzzleHeight);
-                Gizmos.color = enemy == Target ? Color.red : enemy == Candidate ? Color.yellow : Color.cyan;
+                Gizmos.color = enemy == Target ? Color.red : Color.cyan;
                 Gizmos.DrawWireSphere(spot, magnetRadius);
                 Gizmos.DrawLine(enemy.Position + Vector3.up, spot);
             }

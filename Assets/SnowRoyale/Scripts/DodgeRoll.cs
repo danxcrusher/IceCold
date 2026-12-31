@@ -3,8 +3,8 @@ using UnityEngine;
 namespace SnowRoyale
 {
     /// <summary>
-    /// The dodge roll of one fighter: where it goes, how far, how fast, and when bullets miss it. Combatant moves the
-    /// fighter with it and YetiModel shows it. All numbers can be changed on the Player and Bot prefabs.
+    /// The dodge roll of one fighter: where it goes, how long it takes, and when bullets miss it. It is exactly as fast
+    /// as running, and the fighter stands still after it. Combatant moves the fighter with it and YetiModel shows it. All numbers can be changed on the Player and Bot prefabs.
     /// Online, the owner rolls and tells the others, who play the same roll and check that it is not too early.
     /// </summary>
     public sealed class DodgeRoll : MonoBehaviour
@@ -16,37 +16,27 @@ namespace SnowRoyale
         [System.Serializable]
         public struct Style
         {
-            [Tooltip("The share of the full roll distance.")]
-            [Range(0.3f, 1.2f)] public float distance;
             [Tooltip("Degrees the body turns into the roll. The rest of it keeps facing where it aims.")]
             [Range(-90f, 90f)] public float turn;
             [Tooltip("Degrees the roll leans over to one shoulder, instead of straight over the neck.")]
             [Range(-45f, 45f)] public float shoulder;
 
-            public Style(float distance, float turn, float shoulder)
+            public Style(float turn, float shoulder)
             {
-                this.distance = distance;
                 this.turn = turn;
                 this.shoulder = shoulder;
             }
 
             public static Style Mix(Style a, Style b, float t) =>
-                new Style(Mathf.Lerp(a.distance, b.distance, t), Mathf.Lerp(a.turn, b.turn, t), Mathf.Lerp(a.shoulder, b.shoulder, t));
+                new Style(Mathf.Lerp(a.turn, b.turn, t), Mathf.Lerp(a.shoulder, b.shoulder, t));
         }
 
         const int Ways = 8;
         const float Sector = 360f / Ways;
 
         [Header("Movement")]
-        [Tooltip("Metres for a roll straight ahead on flat, firm snow.")]
-        [SerializeField, Range(1f, 10f)] float distance = 4.6f;
         [Tooltip("Seconds from the first lean until standing again.")]
         [SerializeField, Range(0.3f, 1.5f)] float duration = 0.72f;
-        [Tooltip("How much of the way is done at each moment: a push, a fast middle and a soft end.")]
-        [SerializeField] AnimationCurve path = new AnimationCurve(
-            new Keyframe(0f, 0f, 0.3f, 0.3f), new Keyframe(0.35f, 0.4f, 1.55f, 1.55f), new Keyframe(0.75f, 0.92f, 0.75f, 0.75f), new Keyframe(1f, 1f, 0.2f, 0.2f));
-        [Tooltip("The share of running speed that is left at the end when you keep running.")]
-        [SerializeField, Range(0f, 1f)] float keptSpeed = 0.85f;
         [Tooltip("Seconds after a roll before the next one.")]
         [SerializeField, Range(0f, 5f)] float cooldown = 0.9f;
         [Tooltip("Pressing this many seconds too early still counts.")]
@@ -73,22 +63,24 @@ namespace SnowRoyale
         [Header("Look")]
         [Tooltip("How far it has turned over at each moment. Below zero is the swing before the roll.")]
         [SerializeField] AnimationCurve spin = new AnimationCurve(
-            new Keyframe(0f, 0f), new Keyframe(0.1f, -0.02f, 0f, 0f), new Keyframe(0.45f, 0.5f, 1.9f, 1.9f), new Keyframe(0.8f, 1f, 0.3f, 0f), new Keyframe(1f, 1f));
+            new Keyframe(0f, 0f), new Keyframe(0.08f, -0.015f, 0f, 0.6f), new Keyframe(0.3f, 0.24f, 1.28f, 1.28f), new Keyframe(0.7f, 0.76f, 1.28f, 1.28f),
+            new Keyframe(0.92f, 1f, 0.5f, 0f), new Keyframe(1f, 1f));
         [Tooltip("How curled up it is at each moment: 0 is standing and 1 is a ball.")]
         [SerializeField] AnimationCurve tuck = new AnimationCurve(
-            new Keyframe(0f, 0f, 0f, 0f), new Keyframe(0.24f, 1f, 0f, 0f), new Keyframe(0.58f, 1f, 0f, 0f), new Keyframe(0.96f, 0f, 0f, 0f), new Keyframe(1f, 0f));
+            new Keyframe(0f, 0f, 0f, 0f), new Keyframe(0.22f, 1f, 0f, 0f), new Keyframe(0.66f, 1f, 0f, 0f), new Keyframe(1f, 0f, 0f, 0f));
         [Tooltip("The gun works again from this moment, while the fighter still gets up.")]
         [SerializeField, Range(0f, 1f)] float gunReadyAt = 0.8f;
         [Tooltip("One for each direction, clockwise from straight ahead.")]
         [SerializeField] Style[] styles =
         {
-            new Style(1f, 0f, 16f), new Style(0.98f, 22f, 12f), new Style(0.92f, 30f, 6f), new Style(0.85f, -18f, -8f),
-            new Style(0.78f, 0f, -14f), new Style(0.85f, 18f, 8f), new Style(0.92f, -30f, -6f), new Style(0.98f, -22f, -12f)
+            new Style(0f, 16f), new Style(22f, 12f), new Style(30f, 6f), new Style(-18f, -8f),
+            new Style(0f, -14f), new Style(18f, 8f), new Style(-30f, -6f), new Style(-22f, -12f)
         };
 
         CharacterController body;
         float elapsed = float.PositiveInfinity;
-        float length;
+        /// <summary>Metres to the wall, tree or cliff that ends the way.</summary>
+        float room;
         float readyAt;
         float pressedAt = float.NegativeInfinity;
         Vector3 pressedWay;
@@ -110,7 +102,8 @@ namespace SnowRoyale
         public Vector3 Way { get; private set; } = Vector3.forward;
         /// <summary>The nearest of the eight directions, seen from where the fighter looks.</summary>
         public Direction Seen { get; private set; }
-        public float Length => length;
+        /// <summary>How far the stick was pushed at the start. The roll is as fast as running with it was.</summary>
+        public float Push { get; private set; } = 1f;
         public float Spin => spin.Evaluate(Progress) * 360f;
         public float Tuck => Mathf.Clamp01(tuck.Evaluate(Progress));
         public float Turn => style.turn;
@@ -128,15 +121,17 @@ namespace SnowRoyale
 
         /// <summary>Starts the remembered roll if there is one and there is room for it.</summary>
         /// <param name="looking">Where the body points.</param>
-        public bool TryStart(Vector3 looking, bool aiming)
+        /// <param name="running">Metres a second with the stick pushed all the way.</param>
+        public bool TryStart(Vector3 looking, bool aiming, float running)
         {
             if (Active || Time.time < readyAt || Time.time - pressedAt > earlyPress) return false;
             pressedAt = float.NegativeInfinity;
             Vector3 way = pressedWay;
             way.y = 0f;
+            Push = way.sqrMagnitude < 0.01f ? 1f : Mathf.Clamp(way.magnitude, 0.5f, 1f);
             if (way.sqrMagnitude < 0.01f) way = Quaternion.Euler(0f, aiming ? idleWayAiming : idleWay, 0f) * looking;
-            if (!FindWay(way.normalized, looking, out way, out float room)) return false;
-            Begin(way, looking, room);
+            if (!FindWay(way.normalized, running * Push * duration, out way, out float free)) return false;
+            Begin(way, looking, free);
             return true;
         }
 
@@ -157,14 +152,14 @@ namespace SnowRoyale
             pressedAt = float.NegativeInfinity;
         }
 
-        void Begin(Vector3 way, Vector3 looking, float room)
+        void Begin(Vector3 way, Vector3 looking, float free)
         {
+            room = free;
             Way = way;
             elapsed = 0f;
             float angle = Vector3.SignedAngle(looking, way, Vector3.up);
             Seen = Nearest(angle);
             style = StyleFor(angle);
-            length = Mathf.Min(room, distance * style.distance);
             readyAt = Time.time + duration + cooldown;
             Sounds.Roll(transform.position);
         }
@@ -179,7 +174,8 @@ namespace SnowRoyale
         }
 
         /// <summary>Call every frame. Returns how far to move in this frame. Zero for fighters that somebody else moves.</summary>
-        public Vector3 Advance(float dt, Vector3 looking, bool mine)
+        /// <param name="speed">Metres a second that this fighter would run here.</param>
+        public Vector3 Advance(float dt, Vector3 looking, bool mine, float speed = 0f)
         {
             if (remoteIn >= 0f)
             {
@@ -187,23 +183,22 @@ namespace SnowRoyale
                 if (remoteIn < 0f) Begin(Quaternion.Euler(0f, remoteAngle, 0f) * Vector3.forward, looking, float.PositiveInfinity);
             }
             if (!Active) return Vector3.zero;
-            float before = path.Evaluate(Progress);
+            float moving = Mathf.Min(dt, duration - elapsed);
             elapsed += dt;
-            return mine ? Way * ((path.Evaluate(Progress) - before) * length) : Vector3.zero;
+            if (!mine) return Vector3.zero;
+            float far = Mathf.Min(room, speed * moving);
+            room -= far;
+            return Way * far;
         }
-
-        /// <summary>The speed to go on with, so that running out of a roll feels like one movement.</summary>
-        public Vector3 SpeedAfter(Vector3 running) => running * keptSpeed;
 
         // ---------- Room ----------
 
         /// <summary>Takes the wanted way when there is room, or else the nearest way that has some.</summary>
-        bool FindWay(Vector3 wanted, Vector3 looking, out Vector3 way, out float room)
+        bool FindWay(Vector3 wanted, float full, out Vector3 way, out float room)
         {
             way = wanted;
-            float full = distance * StyleFor(Vector3.SignedAngle(looking, wanted, Vector3.up)).distance;
             room = Room(wanted, full);
-            if (room >= leastRoom) return true;
+            if (room >= Mathf.Min(leastRoom, full)) return true;
 
             float side = Random.value < 0.5f ? -1f : 1f;
             for (float turn = Sector * 0.5f; turn <= widestChange + 0.1f; turn += Sector * 0.5f)
@@ -212,7 +207,7 @@ namespace SnowRoyale
                 float roomA = Room(a, full), roomB = Room(b, full);
                 way = roomA >= roomB ? a : b;
                 room = Mathf.Max(roomA, roomB);
-                if (room >= leastRoom) return true;
+                if (room >= Mathf.Min(leastRoom, full)) return true;
             }
             return false;
         }

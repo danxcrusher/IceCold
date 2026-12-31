@@ -37,7 +37,7 @@ Shader "SnowRoyale/Glow"
                 half soft = rim * rim * i.color.a;
                 half core = soft * soft * soft * soft;
                 half3 light = i.color.rgb * (soft * 0.95 + core * _Power) + core * 0.6;
-                return half4(light, soft * 0.95 * max(i.color.r, 0.2));
+                return half4(light, soft * 0.95 * max(max(i.color.r, i.color.b), 0.2));
             }
             ENDHLSL
         }
