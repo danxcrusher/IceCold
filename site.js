@@ -39,6 +39,17 @@ $('next').onclick = () => go(1);
 const watchSlides = new IntersectionObserver(e => { seen = e[0].isIntersecting; play(); }, { threshold: .2 });
 watchSlides.observe($('slides'));
 
+// The standing yeti turns slowly from side to side: 72 pictures of the 3D model in one file
+const stand = $('standing'), pen = stand.getContext('2d'), views = new Image();
+let turning = false, shown = -1, began = 0;
+const pose = n => { if (n === shown) return; shown = n; pen.clearRect(0, 0, 300, 554); pen.drawImage(views, n % 9 * 300, Math.floor(n / 9) * 554, 300, 554, 0, 0, 300, 554); };
+const sway = t => { if (!turning) return; pose(Math.round(35.5 + Math.sin((t - began) / 1000) * 35.5)); requestAnimationFrame(sway); };
+let near = false;
+const start = () => { if (!views.complete || !views.naturalWidth) return; if (calm) return pose(36); if (near && !turning) { turning = true; began ||= performance.now(); requestAnimationFrame(sway); } else if (!near) turning = false; };
+views.onload = start;
+const watchYeti = new IntersectionObserver(e => { near = e[0].isIntersecting; if (near && !views.src) views.src = 'img/yeti3d.webp'; start(); }, { rootMargin: '300px' });
+watchYeti.observe(stand);
+
 // Film window: the fight first, then the avalanche
 const film = $('film'), screen = $('filmvideo'), reels = ['media/fight.mp4', 'media/avalanche.mp4'];
 let part = 0;
