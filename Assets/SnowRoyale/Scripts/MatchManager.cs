@@ -17,14 +17,15 @@ namespace SnowRoyale
         {
             "Frosty", "Icicle", "Blizz", "Yuki", "Snowcap", "Glacier", "Pinecone", "Mittens", "Flurry", "Avalanche",
             "Husky", "Sleet", "Tundra", "Penguin", "Chilly", "Boreal", "Slush Pup", "Aurora", "Nippy", "Snowdrift",
-            "Igloo", "Polar", "Cocoa", "Wooly", "Marmot", "Frostbite", "Skates", "Zero", "Northy"
+            "Igloo", "Polar", "Cocoa", "Wooly", "Marmot", "Frostbite", "Skates", "Zero", "Northy",
+            "Snowball", "Shiver", "Beanie", "Walrus", "Toboggan", "Narwhal", "Brrr", "Fluff", "Iceberg", "Puffin"
         };
 
         [SerializeField] Combatant playerPrefab;
         [SerializeField] Combatant botPrefab;
         [SerializeField] WeaponData startingWeapon;
         [SerializeField] WeaponData[] lootWeapons;
-        [SerializeField, Range(1, 60)] int botCount = 29;
+        [SerializeField, Range(1, 60)] int botCount = 39;
         [SerializeField] float mapHalfSize = 100f;
 
         [SerializeField] BulletSystem bullets;
@@ -43,7 +44,7 @@ namespace SnowRoyale
         readonly List<Combatant> bodies = new List<Combatant>(64);
         readonly Dictionary<Collider, Combatant> byCollider = new Dictionary<Collider, Combatant>(64);
         readonly Dictionary<ulong, Combatant> byNetworkId = new Dictionary<ulong, Combatant>(64);
-        readonly List<NetFighter> early = new List<NetFighter>(32);
+        readonly List<NetFighter> early = new List<NetFighter>(40);
         readonly List<Vector3> taken = new List<Vector3>(64);
 
         NetMatch referee;
@@ -73,8 +74,11 @@ namespace SnowRoyale
         public int Placement { get; private set; }
         public float MapHalfSize => mapHalfSize;
         readonly FramePace pace = new FramePace();
+        /// <summary>A direction needs a length to be sent, so a level shot has this one.</summary>
+        public const float LevelShot = 2f;
         public IReadOnlyList<Combatant> Fighters => fighters;
         public BulletSystem Bullets => bullets;
+        public GrenadeSystem Grenades => grenades;
         public LootSystem Loot => loot;
         public Storm Storm => storm;
         public CameraRig CameraRig => cameraRig;
@@ -475,13 +479,14 @@ namespace SnowRoyale
         }
 
         /// <summary>One pull of the trigger, ours or somebody else's. Only grenades use the distance.</summary>
+        /// <param name="distance">Metres that a grenade flies. For bullets it is LevelShot plus how steeply they go up.</param>
         public void Shoot(Combatant shooter, Vector3 origin, Vector3 aim, float distance, WeaponData weapon, int seed)
         {
             Sounds.Shot(weapon, origin, shooter == Player);
             Hearing.Fight(shooter, origin);
             Flashes.Shot(shooter.Muzzle(aim, weapon), aim, weapon);
             if (weapon.Explodes) grenades.Launch(shooter, origin, aim, distance, weapon);
-            else bullets.FireShot(shooter, origin, aim, weapon, seed);
+            else bullets.FireShot(shooter, origin, aim, distance - LevelShot, weapon, seed);
         }
 
         public void ShowShot(Combatant shooter, Vector2 origin, Vector2 aim, WeaponClass weaponClass, int seed)
@@ -506,7 +511,12 @@ namespace SnowRoyale
         {
             Vector3 eye = from.Position + Vector3.up * Combatant.MuzzleHeight;
             Vector3 way = to.Position + Vector3.up * Combatant.MuzzleHeight - eye;
-            if (GroundMap.RidgeBetween(eye, eye + way)) return false;
+            if (GroundMap.HillBetween(eye, eye + way))
+            {
+                // Over the edge of a hill the head may still be seen.
+                way += Vector3.up * (Combatant.HeadHeight - Combatant.MuzzleHeight);
+                if (GroundMap.HillBetween(eye, eye + way)) return false;
+            }
             return !Physics.Raycast(eye, way.normalized, out RaycastHit hit, way.magnitude,
                        Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
                    || FindByCollider(hit.collider) != null;

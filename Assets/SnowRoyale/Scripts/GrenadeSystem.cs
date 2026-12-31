@@ -99,7 +99,8 @@ namespace SnowRoyale
             ref Grenade g = ref grenades[active++];
             g.owner = owner;
             g.real = owner.IsMine;
-            g.from = g.position = GroundMap.OnGround(origin, Combatant.MuzzleHeight);
+            origin.y = owner.Position.y + Combatant.MuzzleHeight;
+            g.from = g.position = origin;
             g.to = GroundMap.OnGround(origin + aim * distance);
             g.top = Mathf.Max(1f, distance * CurvePerMetre);
             g.time = 0f;
@@ -110,6 +111,22 @@ namespace SnowRoyale
             g.view.position = g.position;
             g.view.gameObject.SetActive(true);
             g.trail.Clear();
+        }
+
+        /// <summary>True when a grenade that can be seen by now comes down close enough to hurt somebody who stands there.</summary>
+        public bool LandsNear(Vector3 spot, Combatant who, out Vector3 middle)
+        {
+            const float noticed = 0.2f, margin = 0.8f;
+            for (int i = 0; i < active; i++)
+            {
+                Grenade g = grenades[i];
+                float x = g.to.x - spot.x, z = g.to.z - spot.z, reach = g.radius + margin;
+                if (g.owner == who || g.time < noticed || x * x + z * z > reach * reach) continue;
+                middle = g.to;
+                return true;
+            }
+            middle = default;
+            return false;
         }
 
         public void Clear()

@@ -54,7 +54,7 @@ namespace SnowRoyale
 
         public void Snap(Combatant target)
         {
-            focus = target.Position;
+            focus = GroundMap.OnGround(target.Position);
             viewSize = target.Weapon.viewSize;
             zoomVelocity = 0f;
             focusVelocity = lead = leadVelocity = Vector3.zero;
@@ -73,7 +73,7 @@ namespace SnowRoyale
             Vector3 wantedLead = target.AimInput * target.Weapon.cameraLead;
             lead = Vector3.SmoothDamp(lead, wantedLead, ref leadVelocity, aimSmoothTime, Mathf.Infinity, dt);
             viewSize = Mathf.SmoothDamp(viewSize, target.Weapon.viewSize, ref zoomVelocity, zoomSmoothTime, Mathf.Infinity, dt);
-            focus = Vector3.SmoothDamp(focus, target.Position + lead, ref focusVelocity, smoothTime, Mathf.Infinity, dt);
+            focus = Vector3.SmoothDamp(focus, GroundMap.OnGround(target.Position) + lead, ref focusVelocity, smoothTime, Mathf.Infinity, dt);
             Place(dt);
         }
 

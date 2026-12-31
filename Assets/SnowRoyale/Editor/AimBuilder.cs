@@ -42,6 +42,7 @@ namespace SnowRoyale.EditorTools
             Set(controls, "shootButton", shoot);
             Set(controls, "rollButton", RoundButton("Roll", touch, tumble, new Vector2(-435f, 325f), 140f, new Color(0.16f, 0.5f, 0.85f, 0.7f)));
             Set(controls, "reloadButton", ReloadButton(touch));
+            Set(controls, "jumpButton", RoundButton("Jump", touch, Draw("JumpIcon", UpArrow), new Vector2(-435f, 160f), 130f, new Color(0.36f, 0.42f, 0.86f, 0.75f)));
             foreach (string fighter in new[] { "Player", "Bot" }) AddRoll($"Assets/SnowRoyale/Prefabs/{fighter}.prefab");
 
             // The lock works by itself now, so its button goes.
@@ -68,7 +69,7 @@ namespace SnowRoyale.EditorTools
             AssetDatabase.SaveAssets();
         }
 
-        /// <summary>First numbers for every gun: short, medium or long help. Change them on the guns in the Weapons folder.</summary>
+        /// <summary>First numbers for every gun. Change them on the guns in the Weapons folder.</summary>
         [MenuItem("SnowRoyale/Reset Aim Help Numbers Of All Guns")]
         public static void SetNumbers()
         {
@@ -81,20 +82,19 @@ namespace SnowRoyale.EditorTools
                 weapon.magnetStrength = magnet;
                 EditorUtility.SetDirty(weapon);
             }
-            // Short: sprays quickly, so it only helps close by.
-            Gun(WeaponClass.MachinePistol, 9f, 0.8f, 0.85f, 0.45f);
-            Gun(WeaponClass.Pistol, 11f, 0.65f, 0.85f, 0.45f);
-            Gun(WeaponClass.QuickPistol, 11f, 0.7f, 0.85f, 0.45f);
-            // Medium.
-            Gun(WeaponClass.FastRifle, 14f, 0.65f, 0.85f, 0.4f);
-            Gun(WeaponClass.AssaultRifle, 16f, 0.6f, 0.85f, 0.4f);
-            Gun(WeaponClass.HeavyRifle, 17f, 0.55f, 0.85f, 0.35f);
-            Gun(WeaponClass.GrenadeLauncher, 14f, 0.45f, 0.6f, 0.25f);
-            Gun(WeaponClass.BigLauncher, 14f, 0.4f, 0.6f, 0.25f);
-            // Long. One hit hurts a lot, so these turn slowly and leave more of the work to the player.
-            Gun(WeaponClass.LightSniper, 20f, 0.4f, 0.8f, 0.3f);
-            Gun(WeaponClass.RoyalSniper, 22f, 0.35f, 0.75f, 0.25f);
-            Gun(WeaponClass.Sniper, 24f, 0.3f, 0.7f, 0.25f);
+            // Every gun now locks on anybody on the screen; AimAssist stops at its edge. Quick guns hold on the hardest.
+            Gun(WeaponClass.MachinePistol, 23f, 1f, 0.95f, 0.6f);
+            Gun(WeaponClass.Pistol, 23f, 0.9f, 0.95f, 0.6f);
+            Gun(WeaponClass.QuickPistol, 23f, 0.95f, 0.95f, 0.6f);
+            Gun(WeaponClass.FastRifle, 29f, 0.9f, 0.95f, 0.55f);
+            Gun(WeaponClass.AssaultRifle, 30f, 0.85f, 0.95f, 0.55f);
+            Gun(WeaponClass.HeavyRifle, 31f, 0.8f, 0.95f, 0.5f);
+            Gun(WeaponClass.GrenadeLauncher, 26f, 0.7f, 0.75f, 0.4f);
+            Gun(WeaponClass.BigLauncher, 26f, 0.65f, 0.75f, 0.4f);
+            // One hit of these hurts a lot, so they turn a little slower.
+            Gun(WeaponClass.LightSniper, 36f, 0.7f, 0.95f, 0.45f);
+            Gun(WeaponClass.RoyalSniper, 39f, 0.65f, 0.95f, 0.4f);
+            Gun(WeaponClass.Sniper, 39f, 0.6f, 0.95f, 0.4f);
             AssetDatabase.SaveAssets();
         }
 
@@ -146,6 +146,15 @@ namespace SnowRoyale.EditorTools
         }
 
         // ---------- Pictures. Each says how far a point is outside the shape; the picture reaches from -1 to 1. ----------
+
+        /// <summary>An arrow up over a line.</summary>
+        static float UpArrow(Vector2 p)
+        {
+            float side = Mathf.Abs(p.x);
+            float head = Mathf.Max((side + p.y - 0.82f) * 0.7071f, 0.18f - p.y), stem = Mathf.Max(side - 0.2f, Mathf.Max(p.y - 0.2f, -0.42f - p.y));
+            float line = Mathf.Max(side - 0.6f, Mathf.Abs(p.y + 0.72f) - 0.1f);
+            return Mathf.Min(head, Mathf.Min(stem, line));
+        }
 
         static float Corners(Vector2 p)
         {

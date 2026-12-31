@@ -2,14 +2,14 @@
 
 # Ice Cold
 
-A snowy battle royale seen from above: 30 yetis, one storm, last one standing. Play alone with bots or online.
+A snowy battle royale seen from above: 40 yetis, one storm, last one standing. Play alone with bots or online.
 Made for the CLAY Hackathon by Lofi the Yeti.
 
 The game was called SnowRoyale before, so the folders and the menus in Unity still use that name.
 
 ## What you can do
 
-- **Play online.** Up to 30 fighters in one match. Real players join first and bots fill the empty places.
+- **Play online.** Up to 40 fighters in one match. Real players join first and bots fill the empty places.
 - **Play with friends.** Host a private lobby and give your friends the short code. You decide when it starts and if bots join.
 - **Talk to friends near you.** In a private lobby you can switch on your microphone. In the match only friends within 28 metres hear you, louder when they are closer. The microphone is off until you switch it on.
 - **Choose how to play.** Online battle, solo battle, a quick fight of about 2 minutes, or practice without storm and without bots that shoot.
@@ -19,7 +19,11 @@ The game was called SnowRoyale before, so the folders and the menus in Unity sti
 - **Collect guns.** 3 pistols, 3 snipers, 3 rifles and 2 grenade launchers. Each one is held in its own way and shows a different amount of the map.
 - **Read the map.** The small map shows where you are, the storm and the next safe circle. Tap it to see the whole map.
 - **Lock on.** As soon as an enemy is on your screen and in your gun's range, your aim follows them by itself. Point at somebody else to switch. You still have to shoot yourself.
-- **Roll out of the way.** A dodge roll in any direction, as fast as you run. For a short moment bullets miss you, and afterwards you stand still.
+- **Roll out of the way.** A dodge roll in any direction, as fast as you run. For a short moment bullets miss you. Keep pushing to run on afterwards, or let go to stand still.
+- **Jump.** Hop over low bullets and land on the snow or on a box.
+- **Shoot for real.** Bullets fly straight and gravity pulls them down a little. Hills, trees and boxes stop them.
+- **Watch the bots think.** They leave before the storm comes, hide when they are hurt, walk round things, run from grenades and remember where they saw you.
+- **Use what you like.** Mouse and keys, two thumbs, or a game controller, also in the menus.
 - **Feel the hits.** Every gun pushes, and big guns push up to 3 metres.
 - **Escape the avalanche.** The safe circle gets smaller. Outside it the storm hurts you and is hard to see through.
 - **Follow footprints.** Every yeti leaves prints of its real feet in the snow, and they slowly fade. The ice keeps no prints.
@@ -52,10 +56,13 @@ by a beginner together with an AI helper (Claude).
 | Move | WASD | Left stick | Left stick |
 | Aim | Mouse | Touch the right side and push | Right stick |
 | Shoot | Left mouse button | The same, or the Shoot button | Right trigger |
-| Dodge roll | Space | Roll button | B |
+| Jump | Space | Jump button | A |
+| Dodge roll | Q or right mouse button | Roll button | B |
 | Take a gun | E | Take button | Y |
 | Reload | R | Reload button, or by itself | X |
-| Whole map | M | Tap the small map | |
+| Whole map | M | Tap the small map | Select |
+| Settings | Esc | Gear button | Start |
+| Menus | Mouse | Tap | Cross or left stick, A to press, B to go back |
 | Sound off and on | N | | |
 | Voice off and on (with friends) | V | Microphone button | |
 

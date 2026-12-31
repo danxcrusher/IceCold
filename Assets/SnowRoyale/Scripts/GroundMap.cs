@@ -10,9 +10,6 @@ namespace SnowRoyale
     [DefaultExecutionOrder(-100)]
     public sealed partial class GroundMap : MonoBehaviour
     {
-        /// <summary>Ground rising this far above the straight line between two fighters stops shots and sight.</summary>
-        public const float RidgeHeight = 1.8f;
-
         [Tooltip("Heights made by MapBuilder: two bytes for every grid point.")]
         [SerializeField] TextAsset heights;
         [Tooltip("Where the ice and the deep snow are, made by MapBuilder: one byte each for every point.")]
@@ -89,15 +86,15 @@ namespace SnowRoyale
             return new Vector3(x, reach * 2f, z).normalized;
         }
 
-        /// <summary>True when a hill stands between two points that are already at eye height.</summary>
-        public static bool RidgeBetween(Vector3 from, Vector3 to)
+        /// <summary>True when the snow comes up to the straight line between two points.</summary>
+        public static bool HillBetween(Vector3 from, Vector3 to)
         {
             if (current == null) return false;
-            int steps = Mathf.CeilToInt((to - from).magnitude / 2f);
+            int steps = Mathf.CeilToInt((to - from).magnitude);
             for (int i = 1; i < steps; i++)
             {
                 Vector3 p = Vector3.Lerp(from, to, (float)i / steps);
-                if (current.Sample(p.x, p.z) > p.y + RidgeHeight) return true;
+                if (current.Sample(p.x, p.z) > p.y) return true;
             }
             return false;
         }

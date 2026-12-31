@@ -9,7 +9,11 @@ namespace SnowRoyale
     [RequireComponent(typeof(CharacterController))]
     public sealed class Combatant : MonoBehaviour
     {
-        public const float MuzzleHeight = 1f;
+        public const float MuzzleHeight = 1f, HeadHeight = 1.55f;
+        /// <summary>Metres a second at the start of a jump, and how hard it is pulled down. Together about a metre high.</summary>
+        const float JumpSpeed = 6f, JumpGravity = 17f;
+        /// <summary>Seconds on the ground before the next jump, and how well a fighter can steer in the air.</summary>
+        const float JumpPause = 0.25f, AirGrip = 0.35f;
         /// <summary>Nobody is ever pushed further than this, however many hits land together. In metres.</summary>
         public const float LongestPush = 3f;
         /// <summary>How suddenly a push happens. Most of it is over in a fifth of a second.</summary>
@@ -42,6 +46,11 @@ namespace SnowRoyale
         Vector3 velocity;
         /// <summary>The part of a push that is still to come, in metres.</summary>
         Vector3 pushLeft;
+        /// <summary>In a jump, or standing on something: the snow does not carry it. And how fast it goes up.</summary>
+        bool airborne;
+        float rising, mayJumpAt;
+        /// <summary>For fighters that somebody else moves: seconds until their jump begins here, and how high they are.</summary>
+        float jumpIn = -1f, lifted;
         float cooldown;
         float reloadLeft;
         /// <summary>True once the new magazine is in, although the hands are not back yet.</summary>
@@ -96,10 +105,17 @@ namespace SnowRoyale
         /// <summary>True while a dodge roll makes bullets and explosions miss.</summary>
         public bool IsDodging => roll != null && roll.IsSafe;
         public DodgeRoll Roll => roll;
+        /// <summary>How far its feet are over the snow, in metres.</summary>
+        public float Lift => IsMine ? airborne ? Mathf.Max(0f, transform.position.y - GroundMap.Height(transform.position)) : 0f : lifted;
         /// <summary>True while its picture is drawn, so that its feet can be seen.</summary>
         public bool IsDrawn => yeti != null && yeti.IsDrawn;
         /// <summary>Seconds since somebody hurt it.</summary>
         public float SinceHit => sinceHit;
+        /// <summary>Who shot it last, and when. The storm does not count.</summary>
+        public Combatant LastAttacker { get; private set; }
+        public float LastShotAt { get; private set; } = float.NegativeInfinity;
+        /// <summary>When it last fired its own gun, for whoever listens.</summary>
+        public float LastFired { get; private set; } = float.NegativeInfinity;
 
         /// <summary>World-space planar direction, length 0 to 1.</summary>
         public Vector3 MoveInput { get; set; }
@@ -168,6 +184,7 @@ namespace SnowRoyale
         /// <summary>The gun kicks back. Called for every shot, also those of other players.</summary>
         public void ShowKick(WeaponData weapon)
         {
+            LastFired = Time.time;
             if (yeti != null) yeti.Kick(weapon.damage * weapon.pellets > 35f ? 1f : 0.4f);
         }
 
@@ -215,7 +232,40 @@ namespace SnowRoyale
             unconfirmed = 0f;
             velocity = pushLeft = Vector3.zero;
             if (roll != null) roll.Stop();
+            airborne = lifted > 0f;
+            jumpIn = -1f;
             nextDownReport = 0f;
+        }
+
+        public bool CanJump => IsAlive && Health > 0f && (!airborne || rising == 0f) && Time.time >= mayJumpAt && (roll == null || !roll.Active);
+
+        /// <summary>Jumps when it stands. In a roll or in the air nothing happens.</summary>
+        public void Jump()
+        {
+            if (!IsMine || !CanJump) return;
+            airborne = true;
+            rising = JumpSpeed;
+            TakeOff();
+            if (IsOnline) net.JumpRpc();
+        }
+
+        /// <summary>Another player's fighter jumps, as late as we show its other movement.</summary>
+        public void ShowJump(float wait)
+        {
+            if (IsAlive) jumpIn = wait;
+        }
+
+        void TakeOff()
+        {
+            Sounds.Step(Position, GroundMap.Snow(Position));
+            if (IsDrawn) SnowSpray.Kick(GroundMap.OnGround(Position, 0.1f), GroundVelocity.normalized, 0.6f);
+        }
+
+        void Land()
+        {
+            mayJumpAt = Time.time + JumpPause;
+            Sounds.Step(Position, GroundMap.Snow(Position));
+            if (IsDrawn) SnowSpray.Kick(GroundMap.OnGround(Position, 0.1f), Vector3.zero, 1f);
         }
 
         /// <summary>Limits how often we ask the referee for the same gun while waiting for the answer.</summary>
@@ -231,7 +281,7 @@ namespace SnowRoyale
             if (!IsMine) { TickRemote(dt); return; }
             if (Health <= 0f) { ReportDown(); return; }
 
-            if (roll != null && roll.TryStart(Looking, AimInput.sqrMagnitude > 0.01f, RunSpeed) && IsOnline) net.RollRpc(roll.Way);
+            if (roll != null && !airborne && roll.TryStart(Looking, AimInput.sqrMagnitude > 0.01f, RunSpeed) && IsOnline) net.RollRpc(roll.Way);
             Move(dt);
             Turn(dt);
             TickWeapon(dt);
@@ -263,9 +313,10 @@ namespace SnowRoyale
         {
             if (net.ShowMove(dt, out Vector2 spot, out float yaw))
             {
-                transform.position = GroundMap.OnGround(new Vector3(spot.x, 0f, spot.y));
+                transform.position = GroundMap.OnGround(new Vector3(spot.x, 0f, spot.y), lifted);
                 visual.rotation = Quaternion.Euler(0f, yaw, 0f);
             }
+            TickRemoteJump(dt);
             if (roll != null) roll.Advance(dt, Looking, false);
             Vector3 run = (transform.position - remoteSpot) / Mathf.Max(0.001f, dt);
             remoteSpot = transform.position;
@@ -275,6 +326,28 @@ namespace SnowRoyale
             ShowHealth();
             RefreshHealthBar();
             TickPunch(dt);
+        }
+
+        void TickRemoteJump(float dt)
+        {
+            if (jumpIn >= 0f)
+            {
+                jumpIn -= dt;
+                if (jumpIn < 0f)
+                {
+                    rising = JumpSpeed;
+                    lifted = 0.001f;
+                    TakeOff();
+                }
+            }
+            if (lifted > 0f)
+            {
+                rising -= JumpGravity * dt;
+                lifted = Mathf.Max(0f, lifted + rising * dt);
+                transform.position = GroundMap.OnGround(transform.position, lifted);
+                if (lifted <= 0f) Land();
+            }
+            if (yeti != null) yeti.Lift = lifted;
         }
 
         /// <summary>
@@ -311,15 +384,16 @@ namespace SnowRoyale
             // Going uphill is slower, so the high ground has a price. Downhill gives a little push.
             float climb = GroundMap.Height(here + input) - GroundMap.Height(here);
             float speed = climb > 0f ? RunSpeed / (1f + climb) : RunSpeed * (1f + Mathf.Min(0.12f, -climb * 0.4f));
-            speed *= 1f - deepSnowDrag * GroundMap.Deep(here);
+            if (airborne) speed = RunSpeed;
+            else speed *= 1f - deepSnowDrag * GroundMap.Deep(here);
             // On ice it takes a while to get going, to turn and to stop.
-            float grip = Mathf.Lerp(iceGrip, 1f, GroundMap.Snow(here));
+            float grip = airborne ? AirGrip : Mathf.Lerp(iceGrip, 1f, GroundMap.Snow(here));
             Vector3 step;
             if (rolling)
             {
-                // A roll is as fast as running, and it ends standing still.
+                // A roll is as fast as running. Whoever still pushes the stick at the end runs on without a stop.
                 step = roll.Advance(dt, Looking, true, speed * roll.Push);
-                velocity = Vector3.zero;
+                velocity = roll.Active || MoveInput.sqrMagnitude < 0.01f ? Vector3.zero : roll.Way * (speed * roll.Push);
             }
             else
             {
@@ -330,8 +404,26 @@ namespace SnowRoyale
             Vector3 pushed = pushLeft * (1f - Mathf.Exp(-PushSpeed * dt));
             pushLeft -= pushed;
             step += pushed;
-            step.y = GroundMap.Height(here + step) - here.y;
-            controller.Move(step);
+            float toSnow = GroundMap.Height(here + step) - here.y;
+            step.y = toSnow;
+            bool lands = false;
+            if (airborne)
+            {
+                rising -= JumpGravity * dt;
+                step.y = rising * dt;
+                lands = rising <= 0f && step.y <= toSnow;
+                step.y = Mathf.Max(step.y, toSnow);
+            }
+            CollisionFlags touched = controller.Move(step);
+            if (lands && (touched & CollisionFlags.Below) == 0)
+            {
+                airborne = false;
+                Land();
+            }
+            // On top of a box it stands like on the snow, until it walks off.
+            else if (airborne && rising < 0f && (touched & CollisionFlags.Below) != 0) rising = 0f;
+            else if (airborne && rising > 0f && (touched & CollisionFlags.Above) != 0) rising = 0f;
+            if (yeti != null) yeti.Lift = Lift;
         }
 
         void Turn(float dt)
@@ -370,7 +462,7 @@ namespace SnowRoyale
             Vector3 aim = AimInput.normalized;
             Vector3 origin = transform.position + Vector3.up * MuzzleHeight;
             int seed = Random.Range(int.MinValue, int.MaxValue);
-            float distance = Weapon.Explodes ? ThrowDistance : 1f;
+            float distance = Weapon.Explodes ? ThrowDistance : MatchManager.LevelShot + Mathf.Clamp(match.Bullets.Rise(this, aim, Weapon), -0.9f, 0.9f);
             match.Shoot(this, origin, aim, distance, Weapon, seed);
             ShowKick(Weapon);
             if (IsOnline)
@@ -438,6 +530,11 @@ namespace SnowRoyale
             if (match.State == MatchState.Finale) return;
             // Nobody hurts a rolling fighter, but the storm does.
             if (attacker != null && IsDodging) return;
+            if (attacker != null)
+            {
+                LastAttacker = attacker;
+                LastShotAt = Time.time;
+            }
             float caught = Mathf.Min(Armor, amount);
             Armor -= caught;
             Health -= amount - caught;

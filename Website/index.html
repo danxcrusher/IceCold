@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>Ice Cold</title>
 <meta name="claude:search" content="Landing page for Ice Cold, a free snowy battle royale game with yetis, seen from above. Watch clips of the game, look at the guns, see the ways to play, and open the game in the browser. Dark blue winter night with a cabin, a full moon and falling snow.">
-<meta name="description" content="Ice Cold is a free snowy battle royale seen from above. 30 yetis, one avalanche, last one standing.">
+<meta name="description" content="Ice Cold is a free snowy battle royale seen from above. 40 yetis, one avalanche, last one standing.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="img/logo.webp">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -31,7 +31,7 @@
   <img class="yeti" src="img/yeti.webp" alt="A yeti relaxes in a wooden chair with a blue sniper rifle and a hot drink">
   <div class="words">
     <h1>Last yeti standing</h1>
-    <p>A free snowy battle royale, seen from above. 30 yetis drop in, an avalanche closes around them, and one walks out.</p>
+    <p>A free snowy battle royale, seen from above. 40 yetis drop in, an avalanche closes around them, and one walks out.</p>
     <div class="row">
       <a class="pill light big" data-play href="#play">Play in your browser</a>
       <a class="pill dark big" data-android>Get it for Android</a>
@@ -67,7 +67,7 @@
     <figure class="b"><img src="img/s_lake.webp" alt="A yeti on the frozen lake" loading="lazy"><figcaption><b>The lake is slippery</b>You slide, but you leave no footprints.</figcaption></figure>
     <figure class="c"><img src="img/s_tree.webp" alt="A big snowy tree next to two fighting yetis" loading="lazy"><figcaption><b>Trees hide you</b>Until somebody shoots them down.</figcaption></figure>
     <figure class="d"><img src="img/s_storm.webp" alt="Snow clouds roll towards a yeti" loading="lazy"><figcaption><b>The storm hurts</b>Stay in the circle.</figcaption></figure>
-    <div class="medal" aria-hidden="true"><img src="img/badge.webp" alt="" loading="lazy"></div>
+    <div class="medal"><canvas id="standing" width="300" height="554" role="img" aria-label="A yeti stands with one thumb up"></canvas></div>
   </div>
 </section>
 
@@ -85,17 +85,20 @@
   <div>
     <h2>Pick your fight</h2>
     <dl>
-      <dt>Online battle</dt><dd>Up to 30 fighters. Real players join first and bots fill the empty places.</dd>
-      <dt>Solo battle</dt><dd>You against 29 bots. No internet needed once the game is loaded.</dd>
+      <dt>Online battle</dt><dd>Up to 40 fighters. Real players join first and bots fill the empty places.</dd>
+      <dt>Solo battle</dt><dd>You against 39 bots. No internet needed once the game is loaded.</dd>
       <dt>Quick fight</dt><dd>12 fighters in a small circle. Over in about 2 minutes.</dd>
       <dt>Practice</dt><dd>No storm, and the bots do not shoot back.</dd>
     </dl>
   </div>
   <div class="keys">
     <h3>On a computer</h3>
-    <ul><li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>Move</span></li><li><kbd>Mouse</kbd><span>Aim and shoot</span></li><li><kbd>Space</kbd><span>Dodge roll</span></li><li><kbd>E</kbd><span>Take a gun</span></li><li><kbd>R</kbd><span>Reload</span></li><li><kbd>M</kbd><span>Big map</span></li></ul>
+    <ul><li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>Move</span></li><li><kbd>Mouse</kbd><span>Aim and shoot</span></li><li><kbd>Space</kbd><span>Jump</span></li><li><kbd>Q</kbd><span>Dodge roll, or right mouse button</span></li><li><kbd>E</kbd><span>Take a gun</span></li><li><kbd>R</kbd><span>Reload</span></li><li><kbd>M</kbd><span>Big map</span></li></ul>
+    <h3>With a controller</h3>
+    <ul class="pad"><li><kbd>Left stick</kbd><span>Move</span></li><li><kbd>Right stick</kbd><span>Aim</span></li><li><kbd>Right trigger</kbd><span>Shoot</span></li><li><kbd>A</kbd><span>Jump</span></li><li><kbd>B</kbd><span>Dodge roll</span></li><li><kbd>X</kbd><span>Reload</span></li><li><kbd>Y</kbd><span>Take a gun</span></li><li><kbd>Start</kbd><span>Settings</span></li><li><kbd>Select</kbd><span>Big map</span></li></ul>
+    <p class="note">It works in the menus too.</p>
     <h3>On a phone</h3>
-    <p>Left thumb moves. Right thumb aims and shoots. Your aim follows enemies by itself, but you still pull the trigger.</p>
+    <p>Left thumb moves. Right thumb aims and shoots. There are buttons to jump and roll. Your aim follows enemies by itself, but you still pull the trigger.</p>
   </div>
 </section>
 

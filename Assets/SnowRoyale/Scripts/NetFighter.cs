@@ -99,7 +99,7 @@ namespace SnowRoyale
             if (!IsOwner && match != null) match.EquipFromNetwork(fighter, (WeaponClass)current);
         }
 
-        /// <summary>Shows the owner's shot on every other screen. For grenades the length of aim says how far they go.</summary>
+        /// <summary>Shows the owner's shot on every other screen. The length of aim says how far a grenade goes, or how steeply a bullet.</summary>
         [Rpc(SendTo.NotMe, InvokePermission = RpcInvokePermission.Owner)]
         public void ShotRpc(Vector2 origin, Vector2 aim, byte weapon, int seed)
         {
@@ -111,6 +111,13 @@ namespace SnowRoyale
         public void RollRpc(Vector3 way)
         {
             if (match != null) fighter.ShowRoll(way, motion.Delay);
+        }
+
+        /// <summary>The same for a jump.</summary>
+        [Rpc(SendTo.NotMe, InvokePermission = RpcInvokePermission.Owner)]
+        public void JumpRpc()
+        {
+            if (match != null) fighter.ShowJump(motion.Delay);
         }
 
         /// <summary>Shows the owner's reload on every other screen.</summary>

@@ -33,7 +33,7 @@ namespace SnowRoyale.EditorTools
             string google = string.Empty;
             var oldLogin = hud.GetComponentInChildren<LoginPage>(true);
             if (oldLogin != null) google = new SerializedObject(oldLogin).FindProperty("googleClientId").stringValue;
-            foreach (string name in new[] { "Start Panel", "Home", "Settings", "Login", "Friends", "Arrange", "Settings Button", "Speed" })
+            foreach (string name in new[] { "Start Panel", "Home", "Settings", "Login", "Friends", "Arrange", "Settings Button", "Speed", "Pad Menu" })
                 foreach (Transform parent in new[] { hud.transform, safe })
                     if (parent.Find(name) is Transform old && old != null) Object.DestroyImmediate(old.gameObject);
 
@@ -57,6 +57,7 @@ namespace SnowRoyale.EditorTools
             // Orders the pages from the bottom to the top.
             foreach (string name in new[] { "Home", "Arrange", "Settings", "Friends", "Login" }) hud.transform.Find(name).SetAsLastSibling();
             EndPage(hud, safe);
+            Pad(hud, layout, home, settings, login);
 
             EditorSceneManager.MarkSceneDirty(match.gameObject.scene);
             EditorSceneManager.SaveScene(match.gameObject.scene);
@@ -132,7 +133,7 @@ namespace SnowRoyale.EditorTools
             Button options = Knob("Settings", content, Vector2.one, new Vector2(-24f, -20f), 72f, gear);
 
             string[] names = { "ONLINE BATTLE", "SOLO BATTLE", "QUICK FIGHT", "PRACTICE" };
-            string[] words = { "Real players and bots,\n30 fighters", "You against 29 bots,\nno internet needed", "12 fighters, small circle,\nabout 2 minutes", "No storm, and the bots\ndo not shoot back" };
+            string[] words = { "Real players and bots,\n40 fighters", "You against 39 bots,\nno internet needed", "12 fighters, small circle,\nabout 2 minutes", "No storm, and the bots\ndo not shoot back" };
             var frames = new Image[names.Length];
             Button[] modes = names.Select((name, i) =>
             {
@@ -194,7 +195,7 @@ namespace SnowRoyale.EditorTools
             Amount(controls, 2, "Opacity", Setting.Solid, TouchLayout.Clear, 1f);
             Button adjust = Plate("Adjust", controls, new Vector2(0.5f, 0f), new Vector2(0f, -76f), new Vector2(520f, 70f), "MOVE AND RESIZE", 28, Orange, out _);
             Label("Keys", controls, new Vector2(0.5f, 0f), new Vector2(0f, 6f), new Vector2(1000f, 60f), 20, TextAnchor.MiddleCenter).text =
-                "Keyboard: WASD move, mouse aims and shoots, Space rolls, E takes a gun, R reloads,\nM map, N sound, V voice, Esc settings";
+                "Keyboard: WASD move, mouse aims and shoots, Space jumps, Q rolls,\nE takes a gun, R reloads, M map, N sound, V voice, Esc settings";
 
             Transform sound = sheets[2];
             Amount(sound, 0, "All sounds", Setting.Volume, 0f, 1f);
@@ -474,16 +475,16 @@ namespace SnowRoyale.EditorTools
             Set(layout, "resetButton", reset);
             var so = new SerializedObject(layout);
             SerializedProperty pieces = so.FindProperty("pieces");
-            string[] names = { "Move Stick", "Aim Stick", "Shoot", "Roll", "Reload", "Take", "Mini Map", "Voice" };
-            string[] titles = { "MOVE STICK", "AIM STICK", "SHOOT", "ROLL", "RELOAD", "TAKE A GUN", "SMALL MAP", "VOICE" };
+            string[] names = { "Move Stick", "Aim Stick", "Shoot", "Roll", "Jump", "Reload", "Take", "Mini Map", "Voice" };
+            string[] titles = { "MOVE STICK", "AIM STICK", "SHOOT", "ROLL", "JUMP", "RELOAD", "TAKE A GUN", "SMALL MAP", "VOICE" };
             Transform[] others = { safe.Find("Swap"), safe.Find("Mini Map/Small"), safe.Find("Voice") };
             var looks = new List<CanvasGroup> { Look(touch) };
             pieces.arraySize = names.Length;
             for (int i = 0; i < names.Length; i++)
             {
-                Transform piece = i < 5 ? touch.Find(names[i]) : others[i - 5];
+                Transform piece = i < 6 ? touch.Find(names[i]) : others[i - 6];
                 RectTransform copy = null;
-                if (i >= 5)
+                if (i >= 6)
                 {
                     // These are not always on the screen, so a copy without any logic stands there while arranging.
                     Centre((RectTransform)piece);
@@ -511,7 +512,7 @@ namespace SnowRoyale.EditorTools
                 p.FindPropertyRelative("title").stringValue = titles[i];
                 p.FindPropertyRelative("stick").objectReferenceValue = piece.GetComponent<VirtualStick>();
                 p.FindPropertyRelative("copy").objectReferenceValue = copy;
-                p.FindPropertyRelative("stays").boolValue = i > 5;
+                p.FindPropertyRelative("stays").boolValue = i > 6;
             }
             SerializedProperty groups = so.FindProperty("looks");
             groups.arraySize = looks.Count;
@@ -546,6 +547,55 @@ namespace SnowRoyale.EditorTools
             plate.sprite = round;
             plate.type = Image.Type.Sliced;
             plate.color = Orange;
+        }
+
+        /// <summary>The ring that a game controller moves over all pages.</summary>
+        static void Pad(Hud hud, TouchLayout layout, HomePage home, SettingsPage settings, LoginPage login)
+        {
+            RectTransform root = Rect("Pad Menu", hud.transform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            var above = root.gameObject.AddComponent<Canvas>();
+            above.overrideSorting = true;
+            above.sortingOrder = 70;
+            RectTransform ring = Rect("Ring", root, Middle, Middle, Vector2.zero, Vector2.one * 100f);
+            Image line = Panel(ring, Color.white);
+            line.sprite = frame;
+            line.type = Image.Type.Sliced;
+            line.raycastTarget = false;
+            // Thicker than every frame on the pages, with a dark rim, so that it is seen on any colour.
+            line.pixelsPerUnitMultiplier = 0.55f;
+            foreach (float far in new[] { 3f, -3f })
+            {
+                var rim = ring.gameObject.AddComponent<Outline>();
+                rim.effectColor = new Color(0.02f, 0.05f, 0.15f, 0.9f);
+                rim.effectDistance = new Vector2(far, far);
+            }
+            ring.gameObject.SetActive(false);
+
+            var menu = root.gameObject.AddComponent<PadMenu>();
+            Set(menu, "ring", ring);
+            Object Part(Object of, string field) => new SerializedObject(of).FindProperty(field).objectReferenceValue;
+            Object FirstOf(Object of, string field) => new SerializedObject(of).FindProperty(field).GetArrayElementAtIndex(0).objectReferenceValue;
+            var friends = hud.GetComponentInChildren<FriendsPage>(true);
+            (Object page, Object first, Object back)[] all =
+            {
+                (Part(layout, "editor"), Part(layout, "doneButton"), Part(layout, "doneButton")),
+                (Part(settings, "page"), FirstOf(settings, "tabs"), Part(settings, "closeButton")),
+                (Part(login, "page"), Part(login, "guestButton"), Part(login, "closeButton")),
+                (Part(friends, "page"), Part(friends, "hostButton"), Part(friends, "closeButton")),
+                (Part(hud, "endPanel"), Part(hud, "againButton"), null),
+                (Part(home, "page"), Part(home, "playButton"), null),
+            };
+            var so = new SerializedObject(menu);
+            SerializedProperty pages = so.FindProperty("pages");
+            pages.arraySize = all.Length;
+            for (int i = 0; i < all.Length; i++)
+            {
+                SerializedProperty p = pages.GetArrayElementAtIndex(i);
+                p.FindPropertyRelative("shown").objectReferenceValue = all[i].page;
+                p.FindPropertyRelative("first").objectReferenceValue = all[i].first;
+                p.FindPropertyRelative("back").objectReferenceValue = all[i].back;
+            }
+            so.ApplyModifiedPropertiesWithoutUndo();
         }
 
         // ---------- Pieces ----------

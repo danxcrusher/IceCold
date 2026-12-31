@@ -31,9 +31,9 @@ namespace SnowRoyale
         /// Only games with the same number meet online. Raise it whenever a change means that an older app
         /// would not understand a newer one: other messages, other weapons, or another map.
         /// </summary>
-        const string OnlineVersion = "7";
+        const string OnlineVersion = "8";
 
-        [SerializeField, Range(2, 30)] int maxPlayers = 30;
+        [SerializeField, Range(2, 40)] int maxPlayers = 40;
         [Tooltip("How many seconds a new room waits for more people before it starts.")]
         [SerializeField, Range(3f, 60f)] float lobbySeconds = 20f;
 

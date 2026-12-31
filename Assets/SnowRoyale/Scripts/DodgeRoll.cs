@@ -4,7 +4,7 @@ namespace SnowRoyale
 {
     /// <summary>
     /// The dodge roll of one fighter: where it goes, how long it takes, and when bullets miss it. It is exactly as fast
-    /// as running, and the fighter stands still after it. Combatant moves the fighter with it and YetiModel shows it. All numbers can be changed on the Player and Bot prefabs.
+    /// as running. After it the fighter runs on while the stick is still pushed, and stands still when it is not. Combatant moves the fighter with it and YetiModel shows it. All numbers can be changed on the Player and Bot prefabs.
     /// Online, the owner rolls and tells the others, who play the same roll and check that it is not too early.
     /// </summary>
     public sealed class DodgeRoll : MonoBehaviour

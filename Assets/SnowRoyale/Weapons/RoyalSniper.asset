@@ -49,7 +49,7 @@ MonoBehaviour:
   blastRadius: 0
   viewSize: 18.6
   cameraLead: 5.8
-  lockRange: 22
-  lockStrength: 0.35
-  lockLead: 0.75
-  magnetStrength: 0.25
+  lockRange: 39
+  lockStrength: 0.65
+  lockLead: 0.95
+  magnetStrength: 0.4

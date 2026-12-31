@@ -54,7 +54,8 @@ namespace SnowRoyale
                 if (!playing) ShowBig(false);
             }
             if (!playing || player == null) return;
-            if (Keyboard.current != null && Keyboard.current.mKey.wasPressedThisFrame) ShowBig(!IsBig);
+            if (Keyboard.current != null && Keyboard.current.mKey.wasPressedThisFrame
+                || Gamepad.current != null && Gamepad.current.selectButton.wasPressedThisFrame) ShowBig(!IsBig);
 
             if (Time.unscaledTime < next) return;
             next = Time.unscaledTime + Interval;

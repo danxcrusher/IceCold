@@ -62,8 +62,10 @@ header nav{justify-self:end;display:flex;gap:10px;position:relative}
 .b{clip-path:polygon(41.2% 0,100% 5%,100% 47%,58.500% 49%,50.600% 25%)}.shards .b img{left:41%;width:59%;top:0}.b::after{background:linear-gradient(270deg,var(--night),transparent 12%),linear-gradient(0deg,transparent 50%,rgba(8,17,39,.85) 54%,transparent 74%)}.b figcaption{right:7%;top:32%;text-align:right}
 .c{clip-path:polygon(0 55%,41.500% 51%,49.500% 75%,40% 100%,0 95%)}.shards .c img{left:0;top:46%}.c::after{background:linear-gradient(90deg,var(--night),transparent 12%),linear-gradient(0deg,rgba(8,17,39,.9) 8%,transparent 32%)}.c figcaption{left:7%;bottom:9%;text-align:left}
 .d{clip-path:polygon(58.500% 51%,100% 49%,100% 95%,41.200% 100%,50.600% 75%)}.shards .d img{left:41%;width:59%;top:46%}.d::after{background:linear-gradient(270deg,var(--night),transparent 12%),linear-gradient(0deg,rgba(8,17,39,.9) 8%,transparent 32%)}.d figcaption{right:7%;bottom:9%;text-align:right}
-.medal{position:absolute;left:50%;top:50%;width:19%;aspect-ratio:1;transform:translate(-50%,-50%);background:var(--night);clip-path:polygon(50% 0,93.300% 25%,93.300% 75%,50% 100%,6.700% 75%,6.700% 25%);display:grid;place-items:center}
-.medal img{width:91%;height:91%;object-fit:cover;object-position:52% 0;clip-path:inherit}
+.medal{position:absolute;left:50%;top:50%;width:19%;aspect-ratio:1;transform:translate(-50%,-50%);z-index:2;pointer-events:none}
+.medal::before,.medal::after{content:"";position:absolute;inset:0;background:var(--night);clip-path:polygon(50% 0,93.300% 25%,93.300% 75%,50% 100%,6.700% 75%,6.700% 25%)}
+.medal::after{inset:4.5%;background:radial-gradient(circle at 50% 38%,#4f9be8,#1c4f9c 75%)}
+.medal canvas{position:absolute;z-index:1;left:50%;top:50%;height:178%;width:auto;transform:translate(-50%,-51%);filter:drop-shadow(0 14px 16px rgba(4,8,20,.6))}
 
 .guns{padding:20px 0 60px;text-align:center}
 .window{position:relative;margin:36px 0 8px;overflow:hidden}
@@ -77,10 +79,11 @@ header nav{justify-self:end;display:flex;gap:10px;position:relative}
 .gun div{position:absolute;left:26px;right:20px;bottom:72px}
 .gun h3{margin:0 0 6px;font-size:23px;line-height:1.15}.gun p{font-size:15px;line-height:1.45;color:#e6eefb}
 
-.ways{max-width:1240px;margin:auto;padding:clamp(60px,8vw,110px) var(--side);display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:clamp(40px,7vw,110px);align-items:end}
+.ways{max-width:1240px;margin:auto;padding:clamp(60px,8vw,110px) var(--side);display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:clamp(40px,7vw,110px);align-items:start}
 dl{margin:34px 0 0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:22px 34px}
 dt{color:#fff;font-weight:700;font-size:20px;line-height:1.35}dd{margin:0}
 .keys h3{margin:0 0 14px;color:#fff;font-size:20px}.keys ul{list-style:none;margin:0 0 34px;padding:0;display:grid;gap:10px}
+.keys .pad{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 18px;margin-bottom:14px}.keys .note{margin:0 0 34px}
 .keys li{display:flex;align-items:center;gap:6px}.keys span{margin-left:8px}
 kbd{min-width:38px;padding:5px 11px;text-align:center;border-radius:9px;background:var(--ice);color:#0a142c;font:700 14px/1.6 Onest,Arial,sans-serif;box-shadow:0 4px 0 #7f9ccb}
 
@@ -113,7 +116,7 @@ dialog .arrow{position:absolute;right:0;top:-70px}
   .shards{aspect-ratio:auto;display:grid;grid-template-columns:1fr 1fr;gap:6px}
   .shards figure{position:relative;inset:auto;height:290px;clip-path:none!important}.shards figure img{inset:0!important;width:100%!important;height:100%}
   .shards figure::after{background:linear-gradient(0deg,rgba(8,17,39,.94) 14%,transparent 62%)!important}
-  .shards figcaption{inset:auto 16px 16px!important;width:auto;text-align:left!important;font-size:15px}.shards b{font-size:19px}.shards .b figcaption{bottom:74px!important}.shards .c figcaption,.shards .d figcaption{bottom:16px!important}.medal{width:150px}.shards .d img{object-position:88% 50%}.shards .c img{object-position:42% 50%}.shards .b img{object-position:22% 50%}.shards .a img{object-position:26% 50%}
+  .shards figcaption{inset:auto 16px 16px!important;width:auto;text-align:left!important;font-size:15px}.shards b{font-size:19px}.shards .a figcaption,.shards .b figcaption{bottom:98px!important}.shards .c figcaption,.shards .d figcaption{bottom:16px!important}.medal{width:150px}.shards .d img{object-position:88% 50%}.shards .c img{object-position:42% 50%}.shards .b img{object-position:22% 50%}.shards .a img{object-position:26% 50%}
   #back{justify-self:end}#next{justify-self:start}
   .ways{grid-template-columns:minmax(0,1fr)}.foot{grid-template-columns:minmax(0,1fr)}
 }

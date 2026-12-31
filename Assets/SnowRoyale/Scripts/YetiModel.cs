@@ -29,6 +29,7 @@ namespace SnowRoyale
         [SerializeField] Transform rightHand;
         [SerializeField] Transform gun;
         [SerializeField] Transform shadow;
+        float shadowHeight;
         [Header("Pistols")]
         [Tooltip("Where the grip is, measured from the middle of the shoulders.")]
         [SerializeField] Vector3 pistolReach = new Vector3(0.06f, 0.05f, 0.68f);
@@ -87,6 +88,8 @@ namespace SnowRoyale
 
         Ragdoll fallen;
 
+        /// <summary>How far the fighter is over the snow, in metres.</summary>
+        public float Lift { get; set; }
         /// <summary>True while the body falls or lies in the snow by itself, moved by physics.</summary>
         public bool IsFalling => fallen.Active;
         public Vector3 BodyMiddle => fallen.Middle;
@@ -110,6 +113,7 @@ namespace SnowRoyale
             upperChest = Chest(rightHand);
             chest = upperChest.parent;
             lastPosition = facing.position;
+            if (shadow != null) shadowHeight = shadow.localPosition.y;
             // Without this every yeti would step at exactly the same time.
             animator.Play(0, 0, Random.value);
         }
@@ -202,7 +206,7 @@ namespace SnowRoyale
             if (IsRolling && Roll.Progress < 0.7f) yaw = Roll.Turn;
             legYaw = Mathf.LerpAngle(legYaw, yaw, 1f - Mathf.Exp(-(IsRolling ? 18f : 12f) * dt));
             transform.localRotation = Quaternion.Euler(0f, legYaw, 0f);
-            sink = Mathf.MoveTowards(sink, SinkDepth * GroundMap.Deep(facing.position), dt * 0.8f);
+            sink = Mathf.MoveTowards(sink, Lift > 0f ? 0f : SinkDepth * GroundMap.Deep(facing.position), dt * 0.8f);
             transform.localPosition = Vector3.down * sink;
             running = Mathf.Clamp01(speed / 3f);
             animator.SetFloat(Speed, running);
@@ -218,7 +222,8 @@ namespace SnowRoyale
             {
                 if (shadow.gameObject.activeSelf == SnowLight.RealShadows) shadow.gameObject.SetActive(!SnowLight.RealShadows);
                 Vector3 under = fallen.Active ? fallen.Middle : facing.position;
-                if (fallen.Active) shadow.position = GroundMap.OnGround(under, 0.05f);
+                if (fallen.Active || Lift > 0f) shadow.position = GroundMap.OnGround(under, 0.05f);
+                else if (shadow.localPosition.y != shadowHeight) shadow.localPosition = new Vector3(shadow.localPosition.x, shadowHeight, shadow.localPosition.z);
                 // It has the yeti's own shape, and forward is the way the sunlight goes.
                 shadow.rotation = Quaternion.FromToRotation(Vector3.up, GroundMap.Normal(under)) * SnowLight.ShadowTurn;
                 // The lower the body, the shorter its shadow.
@@ -240,6 +245,15 @@ namespace SnowRoyale
             if (IsRolling)
             {
                 RollOver();
+                leftStep = rightStep = default;
+                return;
+            }
+            float tuck = Mathf.SmoothStep(0f, 1f, Lift / 0.6f);
+            if (tuck > 0f)
+            {
+                // One knee higher than the other, like somebody who jumps while running.
+                Fold(leftThigh, transform.rotation, new Vector3(-0.16f, -0.3f, 0.9f), new Vector3(0f, -0.9f, -0.5f), tuck * 0.85f);
+                Fold(rightThigh, transform.rotation, new Vector3(0.16f, -0.85f, 0.35f), new Vector3(0f, -0.55f, -0.85f), tuck * 0.85f);
                 leftStep = rightStep = default;
                 return;
             }

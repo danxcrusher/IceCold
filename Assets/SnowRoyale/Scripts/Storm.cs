@@ -55,6 +55,9 @@ namespace SnowRoyale
         public bool IsCalm { get; private set; }
         public bool IsFinished => phase >= phases.Length;
 
+        /// <summary>Seconds until the storm has reached the next circle.</summary>
+        public float SecondsToClosed => IsFinished ? 0f : phases[phase].wait + phases[phase].shrink - phaseTime;
+
         public float SecondsToChange
         {
             get

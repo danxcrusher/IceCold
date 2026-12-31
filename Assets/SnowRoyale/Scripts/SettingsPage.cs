@@ -60,8 +60,9 @@ namespace SnowRoyale
 
         void Update()
         {
-            Keyboard keys = Keyboard.current;
-            if (keys == null || !keys.escapeKey.wasPressedThisFrame || layout.IsEditing) return;
+            bool pressed = Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame
+                || Gamepad.current != null && Gamepad.current.startButton.wasPressedThisFrame;
+            if (!pressed || layout.IsEditing) return;
             if (IsOpen) Close();
             else if (matchButton.gameObject.activeSelf) Open(true);
         }

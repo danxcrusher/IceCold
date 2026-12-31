@@ -15,10 +15,12 @@ namespace SnowRoyale
         const float LooksPerSecond = 12f;
         /// <summary>Nobody runs further than this before a bullet arrives, in metres.</summary>
         const float LongestLead = 5f;
+        /// <summary>Wide phones show a little more than a normal screen, and bullets fly further than this anyway.</summary>
+        const float PastEdge = 1.3f;
 
         [Header("Finding enemies")]
         [Tooltip("While aiming by hand, only enemies this many degrees from the aim are locked. Without aiming, anybody in view.")]
-        [SerializeField, Range(10f, 180f)] float handAngleLimit = 55f;
+        [SerializeField, Range(10f, 180f)] float handAngleLimit = 80f;
         [Tooltip("How much a close enemy is preferred over one near the aim. 1 looks only at distance.")]
         [SerializeField, Range(0f, 1f)] float preferClose = 0.65f;
         [Tooltip("The same while aiming by hand, when the hand should count for more.")]
@@ -26,23 +28,23 @@ namespace SnowRoyale
 
         [Header("Lock")]
         [Tooltip("A locked enemy may get this much further away than the range of the gun.")]
-        [SerializeField, Range(1f, 1.5f)] float keepRange = 1.12f;
+        [SerializeField, Range(1f, 1.5f)] float keepRange = 1.25f;
         [Tooltip("How long a locked enemy may be hidden, so running past a thin tree does not break the lock.")]
-        [SerializeField, Range(0f, 1f)] float hiddenSeconds = 0.25f;
+        [SerializeField, Range(0f, 1f)] float hiddenSeconds = 0.6f;
         [Tooltip("Aiming this many degrees away lets go of the enemy.")]
-        [SerializeField, Range(20f, 180f)] float breakAngle = 80f;
-        [SerializeField, Range(0f, 1f)] float breakSeconds = 0.25f;
+        [SerializeField, Range(20f, 180f)] float breakAngle = 110f;
+        [SerializeField, Range(0f, 1f)] float breakSeconds = 0.35f;
         [Tooltip("Aiming closer than the first number to another enemy, and further than the second from the locked one, switches.")]
         [SerializeField] Vector2 switchAngles = new Vector2(14f, 24f);
         [SerializeField, Range(0f, 1f)] float switchSeconds = 0.12f;
         [Tooltip("How quickly the aim turns to the enemy, for a gun with lock strength 0 and with 1.")]
-        [SerializeField] Vector2 turnSpeed = new Vector2(3f, 16f);
+        [SerializeField] Vector2 turnSpeed = new Vector2(6f, 24f);
 
         [Header("Magnet (never locks, only smooths your own aiming)")]
         [Tooltip("The size of the zone round every enemy, in metres.")]
-        [SerializeField, Range(0f, 5f)] float magnetRadius = 1.5f;
+        [SerializeField, Range(0f, 5f)] float magnetRadius = 2.2f;
         [Tooltip("The most the magnet may change your aim, in degrees.")]
-        [SerializeField, Range(0f, 20f)] float magnetLimit = 6f;
+        [SerializeField, Range(0f, 20f)] float magnetLimit = 10f;
         [Tooltip("How quickly the magnet helps while you follow an enemy, and how quickly it lets go.")]
         [SerializeField, Range(0f, 20f)] float magnetSpeed = 14f;
         [Tooltip("Degrees a second you have to move your aim before the magnet helps at all, and before it helps fully.")]
@@ -123,9 +125,9 @@ namespace SnowRoyale
 
         // ---------- Finding enemies ----------
 
-        /// <summary>No further than the gun reaches, and never past the edge of a normal screen.</summary>
+        /// <summary>No further than the gun reaches, and hardly past the edge of a normal screen.</summary>
         float Range(Combatant player, Vector3 way) =>
-            Mathf.Min(player.Weapon.lockRange, match.CameraRig.EdgeDistance(player.Weapon, way));
+            Mathf.Min(player.Weapon.lockRange, match.CameraRig.EdgeDistance(player.Weapon, way) * PastEdge);
 
         Combatant Best(Combatant player, Vector3 looking, bool byHand, float widest)
         {
